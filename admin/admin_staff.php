@@ -60,6 +60,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_staff'])) {
     }
 
     $company_id = get_company_id();
+    if (!captcha_verify('add_staff', $_POST['captcha'] ?? '')) {
+        $message = "<div class='alert alert-danger alert-dismissible fade show fw-bold'>Security code was wrong or expired — staff NOT added. Please try again.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+        goto add_staff_done;
+    }
     $name = $_POST['name'];
     $phone = $_POST['phone_number'];
     $password = $_POST['password'];
@@ -94,6 +98,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_staff'])) {
         }
         $stmt->close();
     // }
+    add_staff_done:
 }
 
 // 2. EDIT STAFF LOGIC
@@ -477,6 +482,7 @@ while ($cr && ($c = $cr->fetch_assoc())) {
                     <label class="form-label small mb-1">Auto increment per month (₹) <span class="text-muted">— 0 = no automatic increase</span></label>
                     <input type="number" step="0.01" min="0" name="rate_increment" id="a_inc" class="form-control form-control-sm" value="0">
                 </div>
+                <?php echo captcha_html('add_staff', '../'); ?>
                 <button type="submit" name="add_staff" class="btn btn-primary w-100 fw-bold">Save Staff</button>
             </div>
         </form>

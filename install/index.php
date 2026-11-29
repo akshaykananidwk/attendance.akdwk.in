@@ -12,6 +12,7 @@
 define('APP_INSTALLER', true);
 require_once dirname(__DIR__) . '/includes/app_config.php';
 require_once dirname(__DIR__) . '/includes/updater/UpdateManager.php';
+require_once dirname(__DIR__) . '/includes/security.php';
 
 date_default_timezone_set('Asia/Kolkata');
 mysqli_report(MYSQLI_REPORT_OFF);
@@ -218,6 +219,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($_FILES['restore_sql']['size'] > 200 * 1024 * 1024) {
                     throw new RuntimeException('SQL file too large (max 200 MB).');
                 }
+            }
+            if (!captcha_verify('install', $_POST['captcha'] ?? '')) {
+                throw new RuntimeException('Security code was wrong or expired. Please type the new code.');
             }
             $needAdmin = $mode === 'fresh' && $restoreFile === null;
             $company = trim((string) ($_POST['company'] ?? ''));
@@ -447,6 +451,7 @@ if ($step === 1) {
                     <div class="col-12"><input class="form-control form-control-sm" type="password" name="gh_token" placeholder="GitHub token (read-only Contents)" autocomplete="new-password"></div>
                 </div>
             </details>
+            <?php echo captcha_html('install', '../', 'install'); ?>
             <div class="d-flex justify-content-between mt-3">
                 <a class="btn btn-outline-secondary" href="?step=2">Back</a>
                 <button class="btn btn-success"><i class="bi bi-rocket-takeoff"></i> Install now</button>

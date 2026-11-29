@@ -2,9 +2,23 @@
 // 1. Set Indian Timezone globally
 date_default_timezone_set('Asia/Kolkata'); 
 
-// 2. Start session if not started
-if (session_status() === PHP_SESSION_NONE) {
+// 2. Start session if not started (cookie: HttpOnly, SameSite=Lax, Secure on https)
+$__https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
+    ini_set('session.use_strict_mode', '1');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $__https]);
     session_start();
+} elseif (session_status() === PHP_SESSION_ACTIVE && PHP_SAPI !== 'cli' && empty($_SESSION['__cookie_hardened']) && !headers_sent()) {
+    // pages call session_start() before db.php — re-send the cookie once with secure flags
+    $p = session_get_cookie_params();
+    setcookie(session_name(), session_id(), ['expires' => 0, 'path' => $p['path'] ?: '/', 'domain' => $p['domain'], 'httponly' => true, 'samesite' => 'Lax', 'secure' => $__https]);
+    $_SESSION['__cookie_hardened'] = 1;
+}
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()');
 }
 
 /**
@@ -257,7 +271,19 @@ function session_regenerate_on_login(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_regenerate_id(true);
+        session_harden_cookie();
     }
+}
+
+/** Re-send the session cookie with HttpOnly / SameSite / Secure (after a new session id). */
+function session_harden_cookie(): void
+{
+    if (PHP_SAPI === 'cli' || headers_sent() || session_status() !== PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $p = session_get_cookie_params();
+    setcookie(session_name(), session_id(), ['expires' => 0, 'path' => $p['path'] ?: '/', 'domain' => $p['domain'], 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
 }
 
 require_once __DIR__ . '/includes/app_config.php';
@@ -312,5 +338,6 @@ require_once __DIR__ . '/includes/ui.php';
 require_once __DIR__ . '/includes/leave_policy.php';
 require_once __DIR__ . '/includes/attendance_automation.php';
 require_once __DIR__ . '/includes/early_out.php';
+require_once __DIR__ . '/includes/security.php';
 require_once __DIR__ . '/includes/remember_me.php';
 remember_auto_login($conn);

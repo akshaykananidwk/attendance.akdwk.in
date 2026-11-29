@@ -102,6 +102,9 @@ function remember_auto_login(mysqli $conn): void
         return;
     }
     session_regenerate_id(true);
+    if (function_exists('session_harden_cookie')) {
+        session_harden_cookie();
+    }
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['name'] = $user['name'];
     $_SESSION['role'] = $user['role'];

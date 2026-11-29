@@ -32,20 +32,32 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         die("CSRF Token validation failed. Please refresh and try again.");
     }
 
-    $phone = $_POST['phone'];
-    $password = $_POST['password'];
+    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $password = (string) ($_POST['password'] ?? '');
+    $ipKey = 'login_ip:' . get_request_ip();
+    $phKey = 'login_ph:' . $phone;
+    $lock = max(throttle_locked($conn, $ipKey), throttle_locked($conn, $phKey));
+    $botBlocked = !honeypot_ok('login');
+    if ($lock > 0) {
+        $error = 'Too many wrong attempts. Please try again after ' . security_wait_text($lock) . '.';
+        $phone = '';
+    } elseif ($botBlocked) {
+        throttle_hit($conn, $ipKey, 30, 900, 900, 'login-ip');
+        $error = 'Invalid phone number or password.';
+        $phone = '';
+    }
 
     // Use Prepared Statement
     $cols = 'id, name, password, role, company_id, branch_id';
     if (employee_lifecycle_ready($conn)) {
         $cols .= ', account_status, login_allowed';
     }
-    $stmt = $conn->prepare("SELECT {$cols} FROM users WHERE phone_number = ? LIMIT 1");
-    $stmt->bind_param("s", $phone);
+    $stmt = $conn->prepare("SELECT {$cols} FROM users WHERE phone_number = ? AND ? <> '' LIMIT 1");
+    $stmt->bind_param("ss", $phone, $phone);
     $stmt->execute();
     $result = $stmt->get_result();
 
-    if ($result->num_rows > 0) {
+    if ($phone !== '' && $result->num_rows > 0) {
         $user = $result->fetch_assoc();
         
         $stored = (string) ($user['password'] ?? '');
@@ -61,6 +73,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if ($user['role'] === 'staff' && !staff_can_login($conn, $user)) {
                 $error = 'Your account login is restricted. Please contact the office admin.';
             } else {
+            throttle_clear($conn, $phKey);
             session_regenerate_on_login();
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['name'] = $user['name'];
@@ -99,13 +112,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit();
             }
         } else {
+            throttle_hit($conn, $phKey, 5, 900, 900, 'login-phone');
+            throttle_hit($conn, $ipKey, 30, 900, 900, 'login-ip');
             if ($stored !== '' && substr($stored, 0, 4) !== '$2y$' && substr($stored, 0, 4) !== '$2a$') {
                 $error = 'Invalid password. If this continues, ask admin to reset your password from Staff Management.';
             } else {
                 $error = 'Invalid phone number or password.';
             }
         }
-    } else {
+    } elseif ($error === '') {
+        throttle_hit($conn, $ipKey, 30, 900, 900, 'login-ip');
         $error = 'Invalid phone number or password.';
     }
     $stmt->close();
@@ -148,6 +164,7 @@ $csrf_token = generate_csrf_token();
             <?php endif; ?>
             <form method="POST" action="" id="loginForm" autocomplete="on">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                <?php echo honeypot_html('login'); ?>
                 <label class="lg-label" for="phone">WhatsApp Number / LID</label>
                 <div class="lg-field">
                     <i class="bi bi-whatsapp lg-icon wa" aria-hidden="true"></i>
