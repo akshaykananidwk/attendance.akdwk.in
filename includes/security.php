@@ -43,7 +43,7 @@ function captcha_html(string $form, string $base = '', string $sess = ''): strin
     return '<div class="captcha-box" style="margin:10px 0">'
         . '<label for="captcha_' . $f . '" style="display:block;font-weight:700;font-size:.86rem;margin-bottom:5px">Security check <span style="font-weight:400;opacity:.75">— type the characters</span></label>'
         . '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-        . '<img src="' . $src . '" alt="Security code image" width="150" height="48" class="captcha-img" style="border-radius:10px;border:1px solid rgba(128,128,128,.35);background:#fff" data-base="' . htmlspecialchars($base . $q, ENT_QUOTES) . '">'
+        . '<img src="' . $src . '" alt="Security code image" width="150" height="48" class="captcha-img" style="border-radius:10px;border:1px solid rgba(128,128,128,.35);background:#fff" data-base="' . htmlspecialchars($base . $q, ENT_QUOTES) . '" onerror="if(!this.dataset.svg){this.dataset.svg=1;this.dataset.base+=\'&amp;svg=1\';this.src=this.dataset.base+\'&amp;t=\'+Date.now();}">'
         . '<button type="button" class="captcha-refresh" aria-label="New code" title="New code" style="border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;border-radius:10px;width:42px;height:42px;font-size:1.1rem;cursor:pointer" onclick="var i=this.previousElementSibling;i.src=i.dataset.base+\'&amp;t=\'+Date.now();">&#x21bb;</button>'
         . '<input type="text" name="captcha" id="captcha_' . $f . '" required maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="Code" '
         . 'style="flex:1;min-width:110px;height:44px;border-radius:10px;padding:0 12px;font-size:1.05rem;letter-spacing:.2em;text-transform:uppercase;border:1px solid rgba(128,128,128,.45)" class="form-control">'
@@ -51,7 +51,7 @@ function captcha_html(string $form, string $base = '', string $sess = ''): strin
 }
 
 /** Draw the PNG for captcha.php (GD). Falls back to a noisy SVG when GD is missing. */
-function captcha_render(string $form): void
+function captcha_render(string $form, bool $forceSvg = false): void
 {
     $c = $_SESSION['captcha'][$form] ?? null;
     if (!$c) {
@@ -64,7 +64,7 @@ function captcha_render(string $form): void
     $code = (string) $c['code'];
     header('Cache-Control: no-store, no-cache, must-revalidate');
     header('X-Robots-Tag: noindex');
-    if (function_exists('imagecreatetruecolor')) {
+    if (!$forceSvg && function_exists('imagecreatetruecolor') && function_exists('imagepng')) {
         $w = 150;
         $h = 48;
         $im = imagecreatetruecolor($w, $h);
@@ -77,23 +77,34 @@ function captcha_render(string $form): void
         for ($i = 0; $i < 220; $i++) {
             imagesetpixel($im, random_int(0, $w - 1), random_int(0, $h - 1), imagecolorallocate($im, random_int(90, 200), random_int(90, 200), random_int(90, 220)));
         }
+        // TrueType font if the host allows reading it (open_basedir often blocks /usr/share/fonts)
         $font = null;
-        foreach (['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf'] as $ff) {
-            if (is_readable($ff)) {
-                $font = $ff;
-                break;
+        if (function_exists('imagettftext')) {
+            foreach ([__DIR__ . '/../assets/fonts/captcha.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf'] as $ff) {
+                if (@is_readable($ff)) {
+                    $font = $ff;
+                    break;
+                }
             }
         }
         $x = 12;
         for ($i = 0; $i < strlen($code); $i++) {
             $col = imagecolorallocate($im, random_int(10, 70), random_int(20, 80), random_int(90, 170));
-            if ($font && function_exists('imagettftext')) {
-                imagettftext($im, random_int(19, 23), random_int(-22, 22), $x, random_int(32, 40), $col, $font, $code[$i]);
-                $x += random_int(24, 27);
-            } else {
-                imagestring($im, 5, $x + 4, random_int(8, 22), $code[$i], $col);
-                $x += 26;
+            $drawn = false;
+            if ($font) {
+                $drawn = (bool) @imagettftext($im, random_int(19, 23), random_int(-22, 22), $x, random_int(32, 40), $col, $font, $code[$i]);
             }
+            if (!$drawn) {
+                // built-in GD font, drawn small then scaled up 2.4x so it is easy to read
+                $g = imagecreatetruecolor(10, 16);
+                $bgc = imagecolorallocate($g, 246, 248, 255);
+                imagefill($g, 0, 0, $bgc);
+                imagecolortransparent($g, $bgc);
+                imagestring($g, 5, 1, 0, $code[$i], imagecolorallocate($g, random_int(10, 70), random_int(20, 80), random_int(90, 170)));
+                imagecopyresampled($im, $g, $x, random_int(2, 9), 0, 0, 24, 38, 10, 16);
+                imagedestroy($g);
+            }
+            $x += random_int(24, 27);
         }
         header('Content-Type: image/png');
         imagepng($im);
