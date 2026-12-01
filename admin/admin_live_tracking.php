@@ -44,6 +44,21 @@ foreach ($rows as &$r) {
 }
 unset($r);
 $t = static fn ($v) => $v ? date('h:i A', strtotime((string) $v)) : '';
+// late / absent reasons (same rule as the dashboard: shift start + branch grace)
+$det = [];
+foreach (attendance_today_details($conn, $company_id, $selected_date) as $d) {
+    $det[$d['id']] = $d;
+}
+$st['late'] = count(array_filter($det, static fn ($d) => $d['status'] === 'late'));
+$show = (string) ($_GET['show'] ?? '');
+if (in_array($show, ['late', 'absent', 'working', 'ended', 'notin'], true)) {
+    $rows = array_values(array_filter($rows, static function ($r) use ($show, $det) {
+        $d = $det[(int) $r['id']] ?? null;
+
+        return $show === 'late' ? ($d && $d['status'] === 'late')
+            : ($show === 'absent' ? ($d && $d['status'] === 'absent') : $r['_status'] === $show);
+    }));
+}
 $earlyMap = [];
 if (early_out_ready($conn)) {
     $st2 = $conn->prepare("SELECT user_id, requested_time FROM early_out_requests WHERE company_id = ? AND log_date = ? AND status = 'pending'");
@@ -76,11 +91,13 @@ if (early_out_ready($conn)) {
 
             <div class="ui-stats">
                 <?php
-                echo ui_stat($st['total'], 'Total Staff', 'bi-people-fill', 'teal');
-                echo ui_stat($st['working'], 'Working', 'bi-check-lg', 'green');
-                echo ui_stat($st['ended'], 'Shift Ended', 'bi-hourglass-bottom', 'blue');
+                $q = static fn ($v) => '?date=' . urlencode($selected_date) . ($v ? '&show=' . $v : '');
+                echo ui_stat($st['total'], 'Total Staff', 'bi-people-fill', 'teal', $q(''));
+                echo ui_stat($st['working'], 'Working', 'bi-check-lg', 'green', $q('working'));
+                echo ui_stat($st['late'], 'Late', 'bi-alarm', 'cyan', $q('late'));
+                echo ui_stat($st['ended'], 'Shift Ended', 'bi-hourglass-bottom', 'blue', $q('ended'));
                 echo ui_stat($st['break'], 'On Break', 'bi-cup-hot', 'orange');
-                echo ui_stat($st['notin'], 'Not In', 'bi-box-arrow-right', 'red');
+                echo ui_stat($st['notin'], 'Not In', 'bi-box-arrow-right', 'red', $q('notin'));
                 if ($st['leave'] > 0) {
                     echo ui_stat($st['leave'], 'On Leave', 'bi-calendar2-week', 'purple');
                 }
@@ -99,6 +116,7 @@ if (early_out_ready($conn)) {
             <div class="ui-panel">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <h5 class="ui-panel-title"><i class="bi bi-people-fill"></i> Staff Live Tracking <span class="text-muted fw-normal small ms-1"><?php echo date('d M Y', strtotime($selected_date)); ?></span></h5>
+                    <?php if ($show !== ''): ?><a class="ui-pill blue text-decoration-none" href="?date=<?php echo urlencode($selected_date); ?>">Showing: <?php echo ui_e(ucfirst($show)); ?> ✕</a><?php endif; ?>
                     <div class="d-flex align-items-center gap-2">
                         <?php if ($selected_date === date('Y-m-d')): ?>
                         <select class="form-select form-select-sm fw-semibold" id="autoRefresh" style="width:auto">
@@ -122,7 +140,16 @@ if (early_out_ready($conn)) {
                                     <td colspan="5"><span class="ui-pill amber"><i class="bi bi-calendar2-week"></i> Leave: <?php echo ui_e($row['leave_reason'] ?? ''); ?></span></td>
                                     <td><span class="ui-pill solid-amber">On Leave</span></td>
                                 <?php else: ?>
-                                    <td><?php echo $row['punch_in'] ? '<span class="ui-pill green"><i class="bi bi-box-arrow-in-right"></i> ' . $t($row['punch_in']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
+                                    <td><?php
+                                        $dd = $det[(int) $row['id']] ?? null;
+                                        if ($row['punch_in']) {
+                                            $isLate = $dd && $dd['status'] === 'late';
+                                            echo '<span class="ui-pill ' . ($isLate ? 'amber' : 'green') . '"><i class="bi bi-box-arrow-in-right"></i> ' . $t($row['punch_in']) . '</span>';
+                                            echo $isLate ? '<div class="small fw-bold mt-1" style="color:#b45309">⏰ ' . (int) $dd['late_mins'] . ' min late</div>' : '';
+                                        } else {
+                                            echo $dd && $dd['status'] === 'weekly_off' ? '<span class="ui-pill gray">Weekly off</span>' : ($dd && $dd['status'] === 'not_yet' ? '<span class="ui-pill gray">Not in yet</span>' : '<span class="text-muted">—</span>');
+                                        }
+                                    ?></td>
                                     <td><?php echo $row['lunch_out'] ? '<span class="ui-pill gray"><i class="bi bi-cup-straw"></i> ' . $t($row['lunch_out']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                     <td><?php echo $row['lunch_in'] ? '<span class="ui-pill gray"><i class="bi bi-cup-straw"></i> ' . $t($row['lunch_in']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                     <td><?php echo $row['punch_out'] ? '<span class="ui-pill red"><i class="bi bi-box-arrow-right"></i> ' . $t($row['punch_out']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>

@@ -72,6 +72,14 @@ $leave_staff = $todayStats['on_leave'];
 $half_day_staff = $todayStats['half_day'];
 $late_staff = $todayStats['late'];
 $absent_staff = $todayStats['absent'];
+$today_details = $todayStats['details'];
+$not_yet_staff = $todayStats['not_yet'];
+$weekly_off_staff = $todayStats['weekly_off'];
+$byStatus = ['late' => [], 'absent' => [], 'on_leave' => [], 'half_day' => [], 'not_yet' => [], 'weekly_off' => [], 'present' => []];
+foreach ($today_details as $d) {
+    $byStatus[$d['status']][] = $d;
+}
+usort($byStatus['late'], static fn ($a, $b) => $b['late_mins'] <=> $a['late_mins']);
 
 $stmt = $conn->prepare(
     "SELECT u.*, b.name AS branch_name FROM users u
@@ -157,12 +165,66 @@ $pct = static fn (int $n) => $total_staff > 0 ? round($n * 100 / $total_staff) :
                 <?php
                 echo ui_stat($total_branches, 'Active Branches', 'bi-building', 'blue', 'admin_branches.php');
                 echo ui_stat($present_staff, 'Present', 'bi-people-fill', 'green', 'admin_live_tracking.php');
-                echo ui_stat($absent_staff, 'Absent', 'bi-person-x', 'red', 'admin_live_tracking.php');
-                echo ui_stat($leave_staff, 'On Leave', 'bi-calendar2-week', 'orange', 'admin_leaves.php');
-                echo ui_stat($half_day_staff, 'Half Day', 'bi-hourglass-split', 'purple', 'admin_live_tracking.php');
-                echo ui_stat($late_staff, 'Late', 'bi-clock', 'cyan', 'admin_live_tracking.php');
+                echo ui_stat($absent_staff, 'Absent', 'bi-person-x', 'red', '#who-absent');
+                echo ui_stat($leave_staff, 'On Leave', 'bi-calendar2-week', 'orange', '#who-on_leave');
+                echo ui_stat($half_day_staff, 'Half Day', 'bi-hourglass-split', 'purple', '#who-half_day');
+                echo ui_stat($late_staff, 'Late', 'bi-clock', 'cyan', '#who-late');
                 echo ui_stat($pending_tasks, 'Pending Tasks', 'bi-check2-square', 'violet', 'admin_tasks.php');
                 ?>
+            </div>
+
+
+            <?php
+            $tabs = [
+                'late' => ['⏰ Late', 'cyan'], 'absent' => ['Absent', 'red'], 'not_yet' => ['Not in yet', 'gray'],
+                'on_leave' => ['On leave', 'amber'], 'half_day' => ['Half day', 'purple'], 'weekly_off' => ['Weekly off', 'gray'],
+            ];
+            $firstTab = $byStatus['late'] ? 'late' : ($byStatus['absent'] ? 'absent' : 'not_yet');
+            $fmt = static fn ($t) => $t ? date('h:i A', strtotime((string) $t)) : '—';
+            ?>
+            <div class="ui-panel mb-3" id="whoPanel">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h5 class="ui-panel-title"><i class="bi bi-person-lines-fill"></i> Who is late / absent today</h5>
+                    <a href="admin_live_tracking.php" class="small fw-semibold">Full attendance →</a>
+                </div>
+                <div class="ui-tabs mb-2" role="tablist">
+                    <?php foreach ($tabs as $k => [$label, $c]): if (!$byStatus[$k] && !in_array($k, ['late', 'absent'], true)) { continue; } ?>
+                        <a href="#who-<?php echo $k; ?>" role="tab" data-who="<?php echo $k; ?>" class="<?php echo $k === $firstTab ? 'on' : ''; ?>"><?php echo $label; ?><span class="cnt"><?php echo count($byStatus[$k]); ?></span></a>
+                    <?php endforeach; ?>
+                </div>
+                <?php foreach ($tabs as $k => [$label, $c]): ?>
+                    <div class="who-list" data-list="<?php echo $k; ?>" <?php echo $k === $firstTab ? '' : 'hidden'; ?>>
+                        <?php if (!$byStatus[$k]): ?>
+                            <div class="text-muted small py-2"><?php echo $k === 'late' ? 'Nobody was late today 👍' : ($k === 'absent' ? 'Nobody is absent 👍' : 'None'); ?></div>
+                        <?php endif; ?>
+                        <?php foreach ($byStatus[$k] as $d): ?>
+                            <div class="d-flex align-items-center gap-2 py-2 border-bottom">
+                                <?php echo ui_avatar($d['name'], 'sm'); ?>
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="fw-bold text-truncate"><?php echo ui_e($d['name']); ?></div>
+                                    <div class="small text-muted">Shift <?php echo $fmt($d['shift']); ?><?php echo $d['grace'] ? ' · ' . (int) $d['grace'] . ' min grace' : ''; ?></div>
+                                </div>
+                                <div class="text-end">
+                                    <?php if ($k === 'late'): ?>
+                                        <span class="ui-pill amber">⏰ <?php echo (int) $d['late_mins']; ?> min late</span>
+                                        <div class="small text-muted mt-1">In <?php echo $fmt($d['punch_in']); ?></div>
+                                    <?php elseif ($k === 'absent'): ?>
+                                        <span class="ui-pill red">No punch</span>
+                                    <?php elseif ($k === 'not_yet'): ?>
+                                        <span class="ui-pill gray">Not in yet</span>
+                                    <?php elseif ($k === 'on_leave' || $k === 'half_day'): ?>
+                                        <span class="ui-pill amber"><?php echo $k === 'half_day' ? 'Half day' : 'On leave'; ?></span>
+                                    <?php else: ?>
+                                        <span class="ui-pill gray">Weekly off</span>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ($d['phone'] !== '' && in_array($k, ['late', 'absent', 'not_yet'], true)): ?>
+                                    <a class="ui-act view" title="WhatsApp" href="https://wa.me/<?php echo ui_e(preg_replace('/\D/', '', strlen(preg_replace('/\D/', '', $d['phone'])) === 10 ? '91' . $d['phone'] : $d['phone'])); ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp text-success"></i></a>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endforeach; ?>
             </div>
 
             <div class="row g-3 mb-3">
@@ -173,8 +235,8 @@ $pct = static fn (int $n) => $total_staff > 0 ? round($n * 100 / $total_staff) :
                             <div class="donut-wrap"><canvas id="attendanceChart"></canvas>
                                 <div class="donut-center"><b><?php echo $present_staff; ?> / <?php echo $total_staff; ?></b><span>Present</span></div></div>
                             <ul class="list-unstyled dash-legend flex-grow-1 mb-0">
-                                <?php foreach ([['Present', $present_staff, '#22c55e'], ['On Leave', $leave_staff, '#f59e0b'], ['Late', $late_staff, '#0ea5e9'], ['Half Day', $half_day_staff, '#7c3aed'], ['Absent', $absent_staff, '#e11d48']] as [$l, $n, $c]): ?>
-                                    <li><span><span class="dot" style="background:<?php echo $c; ?>"></span><?php echo $l; ?></span><span><?php echo $n; ?> <span class="text-muted">(<?php echo $pct($n); ?>%)</span></span></li>
+                                <?php foreach ([['Present', $present_staff, '#22c55e', ''], ['On Leave', $leave_staff, '#f59e0b', 'on_leave'], ['Late', $late_staff, '#0ea5e9', 'late'], ['Half Day', $half_day_staff, '#7c3aed', 'half_day'], ['Absent', $absent_staff, '#e11d48', 'absent']] as [$l, $n, $c, $key]): ?>
+                                    <li <?php echo $key ? 'role="button" data-who="' . $key . '" style="cursor:pointer"' : ''; ?>><span><span class="dot" style="background:<?php echo $c; ?>"></span><?php echo $l; ?></span><span><?php echo $n; ?> <span class="text-muted">(<?php echo $pct($n); ?>%)</span></span></li>
                                 <?php endforeach; ?>
                             </ul>
                         </div>
@@ -239,7 +301,7 @@ $pct = static fn (int $n) => $total_staff > 0 ? round($n * 100 / $total_staff) :
         new Chart(document.getElementById('attendanceChart'), {
             type: 'doughnut',
             data: { labels: ['Present', 'On Leave', 'Late', 'Half Day', 'Absent'],
-                datasets: [{ data: [<?php echo (int) $present_staff; ?>, <?php echo (int) $leave_staff; ?>, <?php echo (int) $late_staff; ?>, <?php echo (int) $half_day_staff; ?>, <?php echo (int) $absent_staff; ?>],
+                datasets: [{ data: [<?php echo (int) ($present_staff - $late_staff); ?>, <?php echo (int) $leave_staff; ?>, <?php echo (int) $late_staff; ?>, <?php echo (int) $half_day_staff; ?>, <?php echo (int) $absent_staff; ?>],
                     backgroundColor: ['#22c55e', '#f59e0b', '#0ea5e9', '#7c3aed', '#e11d48'], borderWidth: 0 }] },
             options: { responsive: true, maintainAspectRatio: false, cutout: '74%', plugins: { legend: { display: false } } }
         });
@@ -252,6 +314,19 @@ $pct = static fn (int $n) => $total_staff > 0 ? round($n * 100 / $total_staff) :
                 scales: { y: { beginAtZero: true, suggestedMax: <?php echo max(1, (int) $total_staff); ?>, ticks: { precision: 0 }, grid: { color: 'rgba(148,163,184,.15)' } }, x: { grid: { display: false } } } }
         });
     }
+    (function () {
+        function showWho(k) {
+            if (!document.querySelector('.who-list[data-list="' + k + '"]')) return;
+            document.querySelectorAll('.who-list').forEach(function (l) { l.hidden = l.dataset.list !== k; });
+            document.querySelectorAll('#whoPanel .ui-tabs a').forEach(function (a) { a.classList.toggle('on', a.dataset.who === k); });
+        }
+        document.addEventListener('click', function (e) {
+            var a = e.target.closest('[data-who], a[href^="#who-"]'); if (!a) return;
+            var k = a.dataset.who || a.getAttribute('href').replace('#who-', ''); e.preventDefault(); showWho(k);
+            document.getElementById('whoPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        if (location.hash.indexOf('#who-') === 0) showWho(location.hash.replace('#who-', ''));
+    })();
     (function () {
         var q = document.getElementById('staffFilter'), b = document.getElementById('branchFilter'), rows = document.querySelectorAll('#staffTable tbody tr[data-branch]');
         function f() { var t = q.value.toLowerCase(), br = b.value; rows.forEach(function (r) { r.style.display = (r.textContent.toLowerCase().indexOf(t) !== -1 && (!br || r.dataset.branch === br)) ? '' : 'none'; }); }

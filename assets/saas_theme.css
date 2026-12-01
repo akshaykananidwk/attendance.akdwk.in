@@ -763,3 +763,4 @@ h5, .h5 { font-size: 1rem; } h4, .h4 { font-size: 1.12rem; } h3, .h3 { font-size
     table.ui-cards-sm td[class*="bg-"]::before { display: none; }
     table.ui-cards-sm td[class*="bg-"] { justify-content: center !important; }
 }
+#whoPanel { scroll-margin-top: 72px; }

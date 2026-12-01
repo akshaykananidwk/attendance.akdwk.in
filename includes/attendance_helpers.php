@@ -49,57 +49,22 @@ function attendance_office_start_time(mysqli $conn): string
  */
 function get_today_attendance_stats(mysqli $conn, int $company_id, ?string $today = null): array
 {
-    $today = $today ?? date('Y-m-d');
-    $officeStart = attendance_office_start_time($conn);
-
-    $sql = "
-        SELECT
-            COUNT(DISTINCT u.id) AS total_staff,
-            COUNT(DISTINCT CASE
-                WHEN a.id IS NOT NULL AND COALESCE(a.is_leave, 0) < 1
-                     AND a.punch_in IS NOT NULL AND a.punch_in != ''
-                THEN u.id END) AS present,
-            COUNT(DISTINCT CASE
-                WHEN a.id IS NOT NULL AND COALESCE(a.is_leave, 0) >= 1
-                     AND (a.leave_reason IS NULL OR a.leave_reason NOT LIKE '[Half Day]%')
-                THEN u.id END) AS on_leave,
-            COUNT(DISTINCT CASE
-                WHEN a.id IS NOT NULL AND COALESCE(a.is_leave, 0) >= 1
-                     AND a.leave_reason LIKE '[Half Day]%'
-                THEN u.id END) AS half_day,
-            COUNT(DISTINCT CASE
-                WHEN a.id IS NOT NULL AND COALESCE(a.is_leave, 0) < 1
-                     AND a.punch_in IS NOT NULL AND a.punch_in != ''
-                     AND a.punch_in > ?
-                THEN u.id END) AS late
-        FROM users u
-        LEFT JOIN attendance_logs a ON a.user_id = u.id AND a.log_date = ?
-        WHERE u.role = 'staff' AND u.company_id = ?
-        " . staff_sql_active_filter('u') . '
-    ';
-
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param('ssi', $officeStart, $today, $company_id);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc() ?: [];
-    $stmt->close();
-
-    $total = (int) ($row['total_staff'] ?? 0);
-    $present = (int) ($row['present'] ?? 0);
-    $onLeave = (int) ($row['on_leave'] ?? 0);
-    $halfDay = (int) ($row['half_day'] ?? 0);
-    $late = (int) ($row['late'] ?? 0);
-
-    // Absent = no punch today and not marked on full leave
-    $absent = max(0, $total - $present - $onLeave - $halfDay);
+    $d = attendance_today_details($conn, $company_id, $today);
+    $c = ['present' => 0, 'late' => 0, 'half_day' => 0, 'on_leave' => 0, 'weekly_off' => 0, 'not_yet' => 0, 'absent' => 0];
+    foreach ($d as $r) {
+        $c[$r['status']]++;
+    }
 
     return [
-        'total_staff' => $total,
-        'present' => $present,
-        'on_leave' => $onLeave,
-        'half_day' => $halfDay,
-        'late' => $late,
-        'absent' => $absent,
+        'total_staff' => count($d),
+        'present' => $c['present'] + $c['late'],   // late staff are present too
+        'on_leave' => $c['on_leave'],
+        'half_day' => $c['half_day'],
+        'late' => $c['late'],
+        'absent' => $c['absent'],
+        'weekly_off' => $c['weekly_off'],
+        'not_yet' => $c['not_yet'],
+        'details' => $d,
     ];
 }
 
@@ -152,4 +117,60 @@ function attendance_mark_invalid_if_open_tasks(mysqli $conn, int $userId, string
     $stmt->bind_param('is', $userId, $today);
     $stmt->execute();
     $stmt->close();
+}
+
+/**
+ * Today's attendance per staff member with the reason for its status.
+ * Late = punch-in later than the staff member's own shift start (or office start)
+ *        + the branch "late threshold" grace minutes. Auto-attendance staff are never late.
+ * Status: present | late | half_day | on_leave | weekly_off | not_yet (shift not started yet) | absent
+ * @return array<int, array<string,mixed>>
+ */
+function attendance_today_details(mysqli $conn, int $companyId, ?string $date = null): array
+{
+    $date = $date ?? date('Y-m-d');
+    $officeStart = attendance_office_start_time($conn);
+    $sql = "SELECT u.*, b.name AS branch_name, COALESCE(b.late_threshold_mins, 0) AS late_grace,
+                   a.id AS att_id, a.punch_in, a.punch_out, a.is_leave, a.leave_reason
+            FROM users u
+            LEFT JOIN branches b ON b.id = u.branch_id
+            LEFT JOIN attendance_logs a ON a.user_id = u.id AND a.log_date = ?
+            WHERE u.role = 'staff' AND u.company_id = ?" . staff_sql_active_filter('u') . '
+            ORDER BY u.name';
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param('si', $date, $companyId);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $isToday = $date === date('Y-m-d');
+    $out = [];
+    foreach ($rows as $r) {
+        $shift = substr((string) (($r['shift_start_time'] ?? '') ?: $officeStart), 0, 8);
+        $grace = max(0, (int) $r['late_grace']);
+        $lateAfter = strtotime("$date $shift") + $grace * 60;
+        $status = 'absent';
+        $lateMins = 0;
+        if ($r['att_id'] && (float) ($r['is_leave'] ?? 0) >= 1) {
+            $status = str_starts_with((string) $r['leave_reason'], '[Half Day]') ? 'half_day' : 'on_leave';
+        } elseif (!empty($r['punch_in'])) {
+            $status = 'present';
+            $in = strtotime("$date " . $r['punch_in']);
+            if (($r['attendance_mode'] ?? 'self') !== 'auto' && $in > $lateAfter) {
+                $status = 'late';
+                $lateMins = (int) round(($in - strtotime("$date $shift")) / 60);
+            }
+        } elseif (function_exists('payroll_is_weekly_off') && payroll_is_weekly_off($r, $date)) {
+            $status = 'weekly_off';
+        } elseif ($isToday && time() <= $lateAfter) {
+            $status = 'not_yet';
+        }
+        $out[] = [
+            'id' => (int) $r['id'], 'name' => (string) $r['name'], 'phone' => (string) $r['phone_number'],
+            'branch' => (string) ($r['branch_name'] ?? ''), 'shift' => $shift, 'grace' => $grace,
+            'punch_in' => $r['punch_in'], 'punch_out' => $r['punch_out'], 'status' => $status, 'late_mins' => $lateMins,
+            'mode' => (string) ($r['attendance_mode'] ?? 'self'), 'leave_reason' => (string) ($r['leave_reason'] ?? ''),
+        ];
+    }
+
+    return $out;
 }
