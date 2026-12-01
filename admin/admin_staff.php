@@ -52,6 +52,22 @@ function staff_save_payroll_options(mysqli $conn, int $userId, int $companyId, s
 }
 
 // 1. ADD STAFF LOGIC
+// server-side validation (cancels the action when input is invalid)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_staff'])) {
+    $vCid = (int) get_company_id();
+    $vMsg = v_guard([
+        'Name is required (max 100 characters).' => trim((string) ($_POST['name'] ?? '')) !== '' && mb_strlen((string) $_POST['name']) <= 100,
+        'Phone must be 10–15 digits.' => v_phone(preg_replace('/\\D/', '', (string) ($_POST['phone_number'] ?? ''))),
+        'Password must be at least 6 characters.' => strlen((string) ($_POST['password'] ?? '')) >= 6,
+        'Salary must be 0 or more.' => v_amount($_POST['salary_amount'] ?? '', 0),
+        'Salary type is not valid.' => in_array($_POST['salary_type'] ?? '', ['hourly', 'monthly'], true),
+        'Joining date is not valid.' => v_date($_POST['join_date'] ?? ''),
+        'Shift times must be HH:MM.' => v_time($_POST['shift_start_time'] ?? '', false) && v_time($_POST['shift_end_time'] ?? ''),
+    ], 'add_staff');
+    if ($vMsg !== '') {
+        $message = ($message ?? '') . $vMsg;
+    }
+}
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_staff'])) {
     // CSRF Verification
     $token = $_POST['csrf_token'] ?? '';
@@ -60,8 +76,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_staff'])) {
     }
 
     $company_id = get_company_id();
-    if (!captcha_verify('add_staff', $_POST['captcha'] ?? '')) {
-        $message = "<div class='alert alert-danger alert-dismissible fade show fw-bold'>Security code was wrong or expired — staff NOT added. Please try again.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
+    if (!spam_check_verify($conn, 'add_staff')) {
+        $message = "<div class='alert alert-danger alert-dismissible fade show fw-bold'>Security check failed or expired — staff NOT added. Please try again.<button type='button' class='btn-close' data-bs-dismiss='alert'></button></div>";
         goto add_staff_done;
     }
     $name = $_POST['name'];
@@ -102,6 +118,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_staff'])) {
 }
 
 // 2. EDIT STAFF LOGIC
+// server-side validation (cancels the action when input is invalid)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_staff'])) {
+    $vCid = (int) get_company_id();
+    $vMsg = v_guard([
+        'Name is required.' => trim((string) ($_POST['edit_name'] ?? '')) !== '',
+        'Phone must be 10–15 digits.' => v_phone(preg_replace('/\\D/', '', (string) ($_POST['edit_phone'] ?? ''))),
+        'New password must be at least 6 characters.' => ($_POST['edit_password'] ?? '') === '' || strlen((string) $_POST['edit_password']) >= 6,
+        'Salary must be 0 or more.' => v_amount($_POST['edit_salary_amount'] ?? '', 0),
+        'Salary type is not valid.' => in_array($_POST['edit_salary_type'] ?? '', ['hourly', 'monthly'], true),
+        'Joining date is not valid.' => v_date($_POST['edit_join_date'] ?? ''),
+        'Shift times must be HH:MM.' => v_time($_POST['edit_shift_start_time'] ?? '', false) && v_time($_POST['edit_shift_end_time'] ?? ''),
+    ], 'edit_staff');
+    if ($vMsg !== '') {
+        $message = ($message ?? '') . $vMsg;
+    }
+}
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['edit_staff'])) {
     // CSRF Verification
     $token = $_POST['csrf_token'] ?? '';
@@ -482,7 +514,7 @@ while ($cr && ($c = $cr->fetch_assoc())) {
                     <label class="form-label small mb-1">Auto increment per month (₹) <span class="text-muted">— 0 = no automatic increase</span></label>
                     <input type="number" step="0.01" min="0" name="rate_increment" id="a_inc" class="form-control form-control-sm" value="0">
                 </div>
-                <?php echo captcha_html('add_staff', '../'); ?>
+                <?php echo spam_check_html($conn, 'add_staff', '../'); ?>
                 <button type="submit" name="add_staff" class="btn btn-primary w-100 fw-bold">Save Staff</button>
             </div>
         </form>

@@ -253,7 +253,8 @@ function attendance_process_noon_absence(mysqli $conn, string $date, ?int $compa
 function attendance_process_late_penalty(mysqli $conn, string $date, ?int $companyId = null): void
 {
     if (!employee_lifecycle_ready($conn)) return;
-    $now = date('H:i:s');
+    // For a past day every shift + grace has already passed; only "today" depends on the clock.
+    $now = $date < date('Y-m-d') ? '23:59:59' : date('H:i:s');
     
     $cid_filter = $companyId ? " AND company_id = " . (int)$companyId : "";
     $grace = sprintf('%02d:%02d:00', intdiv((int) payroll_settings($conn)['late_grace_minutes'], 60), (int) payroll_settings($conn)['late_grace_minutes'] % 60);

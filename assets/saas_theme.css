@@ -683,6 +683,7 @@ h5, .h5 { font-size: 1rem; } h4, .h4 { font-size: 1.12rem; } h3, .h3 { font-size
 [data-bs-theme="dark"] .text-warning, [data-bs-theme="dark"] .text-warning-emphasis { color: #fbbf24 !important; }
 [data-bs-theme="dark"] .text-info { color: #38bdf8 !important; }
 [data-bs-theme="dark"] .text-dark, [data-bs-theme="dark"] .text-body, [data-bs-theme="dark"] .text-black { color: var(--ui-text) !important; }
+[data-bs-theme="dark"] .bg-warning.text-dark, [data-bs-theme="dark"] .bg-info.text-dark, [data-bs-theme="dark"] .bg-light.text-dark, [data-bs-theme="dark"] .badge.bg-warning, [data-bs-theme="dark"] .btn-warning { color: #1f1a00 !important; }
 [data-bs-theme="dark"] .text-muted, [data-bs-theme="dark"] .text-secondary, [data-bs-theme="dark"] .text-body-secondary { color: #a3b1cc !important; }
 [data-bs-theme="dark"] a:not(.btn):not(.ui-act):not(.dropdown-item):not(.ui-profile):not(.ui-icon-btn) { color: #7cb3ff; }
 [data-bs-theme="dark"] .sidebar a, [data-bs-theme="dark"] .ui-bottom-nav a, [data-bs-theme="dark"] .ui-tabs a, [data-bs-theme="dark"] .ui-quick a, [data-bs-theme="dark"] .ui-search-results a, [data-bs-theme="dark"] a.ui-stat { color: inherit; }

@@ -20,6 +20,20 @@ $current_month = isset($_GET['month']) ? $_GET['month'] : date('m');
 $current_year = isset($_GET['year']) ? $_GET['year'] : date('Y');
 
 // 1. ADD ADVANCE/CREDIT PAYMENT LOGIC
+// server-side validation (cancels the action when input is invalid)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_advance'])) {
+    $vCid = (int) get_company_id();
+    $vMsg = v_guard([
+        'Choose a valid staff member.' => v_user_in_company($conn, $_POST['user_id'] ?? 0, $vCid),
+        'Amount must be more than 0.' => v_amount($_POST['amount'] ?? ''),
+        'Date is not valid.' => v_date($_POST['adv_date'] ?? ''),
+        'Type must be Upad or Jama.' => in_array($_POST['transaction_type'] ?? 'Upad', ['Upad', 'Jama'], true),
+        'Description is too long.' => mb_strlen((string) ($_POST['description'] ?? '')) <= 255,
+    ], 'add_advance');
+    if ($vMsg !== '') {
+        $message = ($message ?? '') . $vMsg;
+    }
+}
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_advance'])) {
     // CSRF Verification
     $token = $_POST['csrf_token'] ?? '';

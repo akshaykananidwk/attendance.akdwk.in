@@ -52,3 +52,6 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', label); else label();
 })();
 </script>
+<?php echo function_exists('site_consent_and_analytics') ? site_consent_and_analytics($conn ?? null, (function_exists('app_relative_root') && app_relative_root() !== '/' && app_relative_root() !== './') ? app_relative_root() : '') : ''; ?>
+<?php $saas_r = function_exists('app_relative_root') ? app_relative_root() : ''; if ($saas_r === '/' || $saas_r === './') { $saas_r = ''; } ?>
+<script src="<?php echo $saas_r; ?>assets/js/a11y-labels.js?v=<?php echo function_exists('app_asset_version') ? app_asset_version('assets/js/a11y-labels.js') : '1'; ?>" defer></script>

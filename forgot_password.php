@@ -40,8 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lock = max(throttle_locked($conn, $ipKey), throttle_locked($conn, $phKey));
         if (!honeypot_ok('forgot')) {
             $error = 'Please try again.';
-        } elseif (!captcha_verify('forgot', $_POST['captcha'] ?? '')) {
-            $error = 'Security code is wrong. Please type the characters shown in the image.';
+        } elseif (!spam_check_verify($conn, 'forgot')) {
+            $error = turnstile_enabled($conn) ? 'Security check failed. Please tick the "Verify you are human" box and try again.' : 'Security code is wrong. Please type the characters shown in the image.';
         } elseif ($lock > 0) {
             $error = 'Too many OTP requests. Please try again after ' . security_wait_text($lock) . '.';
         } elseif ($phone === '') {
@@ -127,7 +127,9 @@ $csrf_token = generate_csrf_token();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Forgot Password | <?php echo htmlspecialchars(app_brand()); ?></title>
+    <title>Reset Password | <?php echo htmlspecialchars(app_brand()); ?></title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="Reset your <?php echo htmlspecialchars(app_brand()); ?> password with a WhatsApp OTP.">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
     <link rel="stylesheet" href="assets/css/login.css?v=<?php echo app_asset_version('assets/css/login.css'); ?>">
@@ -167,7 +169,7 @@ $csrf_token = generate_csrf_token();
                 <div class="lg-field"><i class="bi bi-whatsapp lg-icon wa" aria-hidden="true"></i>
                     <input type="text" id="phone" name="phone" inputmode="tel" placeholder="Registered WhatsApp number" required value="<?php echo htmlspecialchars((string) ($_POST['phone'] ?? '')); ?>">
                 </div>
-                <?php echo captcha_html('forgot'); ?>
+                <?php echo spam_check_html($conn, 'forgot'); ?>
                 <button type="submit" name="request_otp" value="1" class="lg-btn mt-2"><i class="bi bi-whatsapp" aria-hidden="true"></i> Send OTP</button>
                 <a href="login.php" class="lg-sec">Back to login</a>
             </form>
@@ -195,7 +197,8 @@ $csrf_token = generate_csrf_token();
             <?php endif; ?>
         </section>
     </main>
-    <footer class="login-footer">© <?php echo date('Y'); ?> <?php echo htmlspecialchars(app_brand()); ?>. All Rights Reserved.</footer>
+    <footer class="login-footer">© <?php echo date('Y'); ?> <?php echo htmlspecialchars(app_brand()); ?>. All Rights Reserved.<br><a href="privacy.php">Privacy Policy</a> · <a href="terms.php">Terms &amp; Conditions</a></footer>
 </div>
+<?php echo site_consent_and_analytics($conn); ?>
 </body>
 </html>

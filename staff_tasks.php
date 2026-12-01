@@ -20,14 +20,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['task_action'])) {
     $pending_parts = $_POST['pending_parts'] ?? '';
     
     $upload_dir = 'uploads/tasks/';
-    if (!is_dir($upload_dir)) mkdir($upload_dir, 0777, true);
+    if (!is_dir($upload_dir)) mkdir($upload_dir, 0775, true);
     
     if ($action == 'start') {
         $photo_name = null;
         if (isset($_FILES['photo']) && $_FILES['photo']['error'] == 0) {
-            $ext = pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION);
-            $photo_name = 'before_' . $task_id . '_' . time() . '.' . $ext;
-            move_uploaded_file($_FILES['photo']['tmp_name'], $upload_dir . $photo_name);
+            // only real images; converted to compressed WebP (max 1600 px)
+            $photo_name = image_store_upload($_FILES['photo'], __DIR__ . '/' . $upload_dir, 'before_' . (int) $task_id);
         }
         
         $stmt = $conn->prepare("UPDATE tasks SET status = 'In Progress', photo_before = ? WHERE id = ?");
@@ -38,9 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['task_action'])) {
     } else {
         $photo_name = null;
         if (isset($_FILES['photo']) && $_FILES['photo']['error'] == 0) {
-            $ext = pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION);
-            $photo_name = 'after_' . $task_id . '_' . time() . '.' . $ext;
-            move_uploaded_file($_FILES['photo']['tmp_name'], $upload_dir . $photo_name);
+            // only real images; converted to compressed WebP (max 1600 px)
+            $photo_name = image_store_upload($_FILES['photo'], __DIR__ . '/' . $upload_dir, 'after_' . (int) $task_id);
         }
         
         $new_status = ($pending_parts !== '') ? 'Waiting for Parts' : 'Completed';

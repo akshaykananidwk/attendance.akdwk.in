@@ -37,7 +37,7 @@
         if (document.getElementById('pwaSheet') || get(KEY) === today()) return;
         css();
         var name = (document.querySelector('meta[name="application-name"]') || {}).content || 'Krishna Attendance';
-        var d = document.createElement('div'); d.className = 'pwa-sheet' + (document.querySelector('.ui-bottom-nav') ? '' : ' pwa-top'); d.id = 'pwaSheet'; d.setAttribute('role', 'dialog');
+        var d = document.createElement('div'); d.className = 'pwa-sheet' + (document.querySelector('.ui-bottom-nav') ? '' : ' pwa-top'); d.id = 'pwaSheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Install the app');
         var body = '<div class="pwa-row"><img src="' + base + 'assets/icons/icon-192.png" alt=""><div><div class="pwa-t">Install ' + name + ' app</div><div class="pwa-s">એપ ઇન્સ્ટોલ કરો — હોમ સ્ક્રીન પરથી સીધું ખોલો, ઝડપી અને સરળ.</div></div></div>';
         if (mode === 'ios') {
             body += '<div class="pwa-ios">1. નીચે <b>Share ⬆︎</b> બટન દબાવો<br>2. <b>"Add to Home Screen" ➕</b> પસંદ કરો<br>3. <b>Add</b> દબાવો</div><div class="pwa-btns"><button class="pwa-no" data-a="later">Later</button></div>';

@@ -134,7 +134,8 @@ $csrf_token = generate_csrf_token();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Login | <?php echo htmlspecialchars(app_brand()); ?></title>
+    <title><?php echo htmlspecialchars(app_brand()); ?> – Staff Login | Attendance &amp; Payroll System</title>
+    <?php echo site_seo_head($conn, app_brand() . ' – Staff Login', site_settings($conn)['site_description'] ?: 'Secure login for ' . app_brand() . ': staff attendance, punch in/out, leave, salary and WhatsApp alerts in one place.', '/login.php'); ?>
     <link rel="preload" as="image" href="assets/images/krishna-login-bg.webp" type="image/webp">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
@@ -186,8 +187,9 @@ $csrf_token = generate_csrf_token();
             <p class="lg-wa"><i class="bi bi-whatsapp" aria-hidden="true"></i>Integrated with WhatsApp Cloud API</p>
         </section>
     </main>
-    <footer class="login-footer">© <?php echo date('Y'); ?> <?php echo htmlspecialchars(app_brand()); ?>. All Rights Reserved.</footer>
+    <footer class="login-footer">© <?php echo date('Y'); ?> <?php echo htmlspecialchars(app_brand()); ?>. All Rights Reserved.<br><a href="privacy.php">Privacy Policy</a> · <a href="terms.php">Terms &amp; Conditions</a></footer>
 </div>
 <script src="assets/js/login.js?v=<?php echo app_asset_version('assets/js/login.js'); ?>" defer></script>
+<?php echo site_consent_and_analytics($conn); ?>
 </body>
 </html>

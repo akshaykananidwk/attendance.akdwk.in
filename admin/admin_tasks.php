@@ -287,13 +287,13 @@ $tasks = $conn->query("SELECT t.*, b.name as branch_name,
                         <?php if($t['photo_before']): ?>
                             <div class="text-center">
                                 <small class="d-block text-muted">Before</small>
-                                <img src="../uploads/tasks/<?php echo $t['photo_before']; ?>" class="img-thumbnail" style="width: 60px; height: 60px; object-fit: cover; cursor: pointer;" onclick="viewImage('../uploads/tasks/<?php echo $t['photo_before']; ?>')">
+                                <img alt="Photo before work<?php echo isset($t['title']) ? ' — ' . htmlspecialchars((string) $t['title'], ENT_QUOTES) : ''; ?>" loading="lazy" src="../uploads/tasks/<?php echo htmlspecialchars((string) $t['photo_before'], ENT_QUOTES); ?>" class="img-thumbnail" style="width: 60px; height: 60px; object-fit: cover; cursor: pointer;" onclick="viewImage('../uploads/tasks/<?php echo $t['photo_before']; ?>')">
                             </div>
                         <?php endif; ?>
                         <?php if($t['photo_after']): ?>
                             <div class="text-center">
                                 <small class="d-block text-muted">After</small>
-                                <img src="../uploads/tasks/<?php echo $t['photo_after']; ?>" class="img-thumbnail" style="width: 60px; height: 60px; object-fit: cover; cursor: pointer;" onclick="viewImage('../uploads/tasks/<?php echo $t['photo_after']; ?>')">
+                                <img alt="Photo after work<?php echo isset($t['title']) ? ' — ' . htmlspecialchars((string) $t['title'], ENT_QUOTES) : ''; ?>" loading="lazy" src="../uploads/tasks/<?php echo htmlspecialchars((string) $t['photo_after'], ENT_QUOTES); ?>" class="img-thumbnail" style="width: 60px; height: 60px; object-fit: cover; cursor: pointer;" onclick="viewImage('../uploads/tasks/<?php echo $t['photo_after']; ?>')">
                             </div>
                         <?php endif; ?>
                     </div>

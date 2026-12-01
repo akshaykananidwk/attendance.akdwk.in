@@ -1,0 +1,25 @@
+/* Public pages (privacy, terms, 404): readable document layout, light + dark */
+:root { --p-bg: #f3f6fc; --p-card: #fff; --p-text: #0f1b3d; --p-muted: #4b5a73; --p-link: #1d4ed8; --p-border: #e2e8f0; }
+@media (prefers-color-scheme: dark) { :root { --p-bg: #0b1220; --p-card: #111a2e; --p-text: #e5ecff; --p-muted: #a9b6d3; --p-link: #8ab8ff; --p-border: #23304d; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--p-bg); color: var(--p-text); font: 16px/1.65 Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+a { color: var(--p-link); }
+.p-top { background: linear-gradient(120deg, #071a5c, #1b2a8f 60%, #4a2f9a); color: #fff; padding: 18px 16px 54px; }
+.p-top .in { max-width: 860px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.p-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 1.15rem; }
+.p-brand img { width: 36px; height: 36px; border-radius: 10px; }
+.p-top nav a { color: #dbe4ff; text-decoration: none; font-weight: 600; margin-left: 14px; font-size: .92rem; }
+.p-top nav a:hover, .p-top nav a[aria-current] { color: #fff; text-decoration: underline; }
+main.p-doc { max-width: 860px; margin: -38px auto 24px; background: var(--p-card); border: 1px solid var(--p-border); border-radius: 18px; padding: 28px 22px; box-shadow: 0 10px 30px rgba(15,35,95,.08); }
+.p-doc h1 { margin: 0 0 4px; font-size: 1.75rem; line-height: 1.2; }
+.p-doc .upd { color: var(--p-muted); font-size: .9rem; margin: 0 0 18px; }
+.p-doc h2 { font-size: 1.15rem; margin: 26px 0 6px; scroll-margin-top: 16px; }
+.p-doc p, .p-doc li { color: var(--p-text); }
+.p-doc ul { padding-left: 1.2rem; }
+.p-doc .note { background: rgba(29,78,216,.08); border-left: 4px solid var(--p-link); padding: 10px 14px; border-radius: 8px; color: var(--p-muted); font-size: .92rem; }
+.p-doc table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 8px 0; }
+.p-doc th, .p-doc td { border: 1px solid var(--p-border); padding: 8px; text-align: left; vertical-align: top; }
+.p-foot { text-align: center; color: var(--p-muted); font-size: .85rem; padding: 0 16px 28px; }
+.p-foot a { margin: 0 8px; }
+.p-btn { display: inline-block; background: linear-gradient(90deg, #1a5bd6, #2563eb); color: #fff !important; text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 12px; }
+@media (max-width: 600px) { main.p-doc { margin: -38px 12px 20px; padding: 20px 16px; } .p-doc h1 { font-size: 1.45rem; } .p-top nav a { margin: 0 12px 0 0; } }

@@ -223,9 +223,9 @@ function app_brand(): string
 }
 
 /** <head> tags that make every page an installable PWA (manifest, icons, theme colour, service worker). */
-function app_pwa_head(): string
+function app_pwa_head(?string $root = null): string
 {
-    $r = app_relative_root();
+    $r = $root ?? app_relative_root();
     if ($r === '/') {
         $r = '';
     }
@@ -240,6 +240,8 @@ function app_pwa_head(): string
         . '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
         . '<meta name="apple-mobile-web-app-title" content="' . $n . '">'
         . '<link rel="apple-touch-icon" href="' . $r . 'assets/icons/apple-touch-icon.png">'
+        . '<link rel="icon" href="' . $r . 'favicon.ico" sizes="any">'
+        . '<link rel="icon" type="image/svg+xml" href="' . $r . 'assets/icons/favicon.svg">'
         . '<link rel="icon" type="image/png" sizes="32x32" href="' . $r . 'assets/icons/favicon-32.png">'
         . '<script src="' . $r . 'assets/pwa.js?v=' . $v . '" defer></script>';
 }

@@ -19,6 +19,10 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()');
+    // only the public pages may appear in search engines (works on Apache and Nginx)
+    if (!in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), ['login.php', 'privacy.php', 'terms.php'], true)) {
+        header('X-Robots-Tag: noindex, nofollow');
+    }
 }
 
 /**
@@ -339,5 +343,8 @@ require_once __DIR__ . '/includes/leave_policy.php';
 require_once __DIR__ . '/includes/attendance_automation.php';
 require_once __DIR__ . '/includes/early_out.php';
 require_once __DIR__ . '/includes/security.php';
+require_once __DIR__ . '/includes/site.php';
+require_once __DIR__ . '/includes/public_layout.php';
+require_once __DIR__ . '/includes/validate.php';
 require_once __DIR__ . '/includes/remember_me.php';
 remember_auto_login($conn);

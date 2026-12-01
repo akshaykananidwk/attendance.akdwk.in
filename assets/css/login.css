@@ -119,3 +119,4 @@ body { margin: 0; font-family: "Inter", "Segoe UI", system-ui, -apple-system, Ro
     .lg-field input { font-size: .95rem; }
     .lg-title { font-size: 1.5rem; }
 }
+.login-footer a { color: #dbe4ff; text-decoration: underline; margin: 0 4px; } .login-footer a:hover { color: #fff; }

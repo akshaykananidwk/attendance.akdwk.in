@@ -10,6 +10,18 @@ $current_year = date('Y');
 $message = "";
 
 // 1. RECORD PAYMENT
+// server-side validation (cancels the action when input is invalid)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pay_salary'])) {
+    $vCid = (int) get_company_id();
+    $vMsg = v_guard([
+        'Choose a valid staff member.' => v_user_in_company($conn, $_POST['user_id'] ?? 0, $vCid),
+        'Amount must be more than 0.' => v_amount($_POST['amount'] ?? ''),
+        'Reference/remarks too long.' => mb_strlen((string) ($_POST['ref'] ?? '')) <= 100 && mb_strlen((string) ($_POST['remarks'] ?? '')) <= 500,
+    ], 'pay_salary');
+    if ($vMsg !== '') {
+        $message = ($message ?? '') . $vMsg;
+    }
+}
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['pay_salary'])) {
     if (!verify_csrf_token($_POST['csrf_token'])) die("CSRF failed.");
     

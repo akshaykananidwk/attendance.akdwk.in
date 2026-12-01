@@ -6,6 +6,19 @@ check_access(['admin', 'manager', 'hr']);
 $company_id = (int) get_company_id();
 $message = '';
 
+// server-side validation (cancels the action when input is invalid)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_penalty'])) {
+    $vCid = (int) get_company_id();
+    $vMsg = v_guard([
+        'Choose a valid staff member.' => v_user_in_company($conn, $_POST['user_id'] ?? 0, $vCid),
+        'Date is not valid.' => v_date($_POST['penalty_date'] ?? ''),
+        'Write a reason.' => trim((string) ($_POST['reason'] ?? '')) !== '',
+        'Custom days must be between 0.25 and 5.' => ($_POST['penalty_type'] ?? '') !== 'custom' || v_amount($_POST['deduction_days'] ?? '', 0.25, 5),
+    ], 'add_penalty');
+    if ($vMsg !== '') {
+        $message = ($message ?? '') . $vMsg;
+    }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_penalty'])) {
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
         die('CSRF failed.');

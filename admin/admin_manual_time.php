@@ -40,6 +40,18 @@ if (isset($_GET['delete_id'])) {
 }
 
 // જો એડમિન મેન્યુઅલ એન્ટ્રી ફોર્મ સબમિટ કરે (INSERT / UPDATE)
+// server-side validation (cancels the action when input is invalid)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['manual_entry'])) {
+    $vCid = (int) get_company_id();
+    $vMsg = v_guard([
+        'Choose a valid staff member.' => v_user_in_company($conn, $_POST['user_id'] ?? 0, $vCid),
+        'Date is not valid.' => v_date($_POST['log_date'] ?? ''),
+        'Times must be HH:MM.' => v_time($_POST['punch_in'] ?? '') && v_time($_POST['lunch_out'] ?? '') && v_time($_POST['lunch_in'] ?? '') && v_time($_POST['punch_out'] ?? ''),
+    ], 'manual_entry');
+    if ($vMsg !== '') {
+        $message = ($message ?? '') . $vMsg;
+    }
+}
 if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['manual_entry'])) {
     // CSRF Verification
     $token = $_POST['csrf_token'] ?? '';
@@ -163,6 +175,7 @@ $csrf_token = generate_csrf_token();
         <?php require_once __DIR__ . '/../includes/saas_sidebar_admin.php'; ?>
 
         <div class="col-md-10 main-content">
+            <?php echo $message ?? ''; ?>
             
             <div class="dashboard-header d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center">
