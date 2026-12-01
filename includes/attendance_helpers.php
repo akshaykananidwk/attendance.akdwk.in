@@ -174,3 +174,37 @@ function attendance_today_details(mysqli $conn, int $companyId, ?string $date = 
 
     return $out;
 }
+
+
+/** Branch late grace (minutes) for a user, cached per request. */
+function attendance_user_grace(mysqli $conn, array $u): int
+{
+    static $cache = [];
+    $bid = (int) ($u['branch_id'] ?? 0);
+    if (!isset($cache[$bid])) {
+        $r = $conn->query('SELECT late_threshold_mins FROM branches WHERE id = ' . $bid);
+        $cache[$bid] = $r && ($row = $r->fetch_row()) ? max(0, (int) $row[0]) : 0;
+    }
+
+    return $cache[$bid];
+}
+
+/**
+ * Minutes late for one day (0 = on time). Same rule as the admin dashboard:
+ * later than own shift start (or office start) + branch grace; auto-attendance staff are never late.
+ * Returned minutes are counted from the shift start (what the staff member sees on the clock).
+ */
+function attendance_late_minutes(mysqli $conn, array $u, string $date, ?string $punchIn): int
+{
+    if (empty($punchIn) || ($u['attendance_mode'] ?? 'self') === 'auto') {
+        return 0;
+    }
+    $shift = substr((string) (($u['shift_start_time'] ?? '') ?: attendance_office_start_time($conn)), 0, 8);
+    $start = strtotime("$date $shift");
+    $in = strtotime("$date $punchIn");
+    if ($in <= $start + attendance_user_grace($conn, $u) * 60) {
+        return 0;
+    }
+
+    return (int) round(($in - $start) / 60);
+}

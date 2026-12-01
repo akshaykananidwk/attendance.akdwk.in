@@ -764,3 +764,18 @@ h5, .h5 { font-size: 1rem; } h4, .h4 { font-size: 1.12rem; } h3, .h3 { font-size
     table.ui-cards-sm td[class*="bg-"] { justify-content: center !important; }
 }
 #whoPanel { scroll-margin-top: 72px; }
+/* staff: late today banner */
+.late-banner { display: flex; gap: .9rem; align-items: center; padding: .9rem 1rem; border-radius: 14px; background: linear-gradient(135deg, #fee2e2, #fecaca); border: 2px solid #dc2626; color: #7f1d1d; box-shadow: 0 6px 18px rgba(220,38,38,.18); animation: lateIn .4s ease; }
+.late-ico { font-size: 2.2rem; line-height: 1; animation: latePulse 1.6s ease-in-out infinite; }
+.late-big { font-size: 1.25rem; font-weight: 800; color: #b91c1c; line-height: 1.25; }
+.late-big b { font-size: 1.55rem; color: #dc2626; }
+.late-en { font-weight: 700; color: #b91c1c; font-size: .9rem; }
+.late-small { font-size: .82rem; color: #7f1d1d; margin-top: .25rem; }
+.late-txt { color: #dc2626; font-weight: 800; font-size: .78rem; margin-top: 2px; white-space: nowrap; }
+[data-bs-theme="dark"] .late-banner { background: linear-gradient(135deg, #3b0d12, #4c1018); border-color: #ef4444; color: #fecaca; }
+[data-bs-theme="dark"] .late-big, [data-bs-theme="dark"] .late-big b, [data-bs-theme="dark"] .late-en { color: #fca5a5; }
+[data-bs-theme="dark"] .late-small { color: #fecaca; } [data-bs-theme="dark"] .late-txt { color: #f87171; }
+@keyframes latePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes lateIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 768px) { .late-big { font-size: 1.08rem; } .late-big b { font-size: 1.35rem; } .late-ico { font-size: 1.9rem; } }
+@media (prefers-reduced-motion: reduce) { .late-ico, .late-banner { animation: none; } }

@@ -49,7 +49,19 @@ $net_payable = $P['net'];
 $stmt_logs = $conn->prepare("SELECT * FROM attendance_logs WHERE user_id = ? AND MONTH(log_date) = ? AND YEAR(log_date) = ? ORDER BY log_date DESC");
 $stmt_logs->bind_param("iss", $user_id, $current_month, $current_year);
 $stmt_logs->execute();
-$logs_result = $stmt_logs->get_result();
+$logs_rows = $stmt_logs->get_result()->fetch_all(MYSQLI_ASSOC);
+// late minutes per day (same rule as admin: own shift start + branch grace)
+$lateUser = payroll_user($conn, $user_id) ?: [];
+$late_days = 0;
+$late_total = 0;
+foreach ($logs_rows as &$lr) {
+    $lr['_late'] = ((float) ($lr['is_leave'] ?? 0) < 1) ? attendance_late_minutes($conn, $lateUser, (string) $lr['log_date'], $lr['punch_in'] ?? null) : 0;
+    if ($lr['_late'] > 0) {
+        $late_days++;
+        $late_total += $lr['_late'];
+    }
+}
+unset($lr);
 
 // Latest Announcements
 $announcements = $conn->query("SELECT * FROM announcements WHERE company_id = $company_id AND (branch_id = $branch_id OR branch_id IS NULL) AND (visibility = 'all' OR visibility = 'staff') ORDER BY id DESC LIMIT 3");
@@ -127,6 +139,20 @@ $csrf_token = generate_csrf_token();
                 '<button onclick="window.print()" class="btn btn-danger fw-bold d-print-none"><i class="bi bi-file-earmark-pdf-fill"></i> Download Report</button>'
             ); ?>
 
+            <?php
+            $todayLate = $today_att ? attendance_late_minutes($conn, $lateUser, date('Y-m-d'), $today_att['punch_in'] ?? null) : 0;
+            $lateShift = !empty($lateUser['shift_start_time']) ? date('h:i A', strtotime((string) $lateUser['shift_start_time'])) : '';
+            ?>
+            <?php if ($todayLate > 0): ?>
+            <div class="late-banner mb-3" role="alert">
+                <div class="late-ico">⏰</div>
+                <div>
+                    <div class="late-big">આજે તમે <b><?php echo $todayLate; ?> મિનિટ</b> લેટ આવ્યા છો</div>
+                    <div class="late-en">You are <?php echo $todayLate; ?> minutes late today</div>
+                    <div class="late-small">Shift: <b><?php echo $lateShift; ?></b> · Your punch-in: <b><?php echo $tf($today_att['punch_in']); ?></b><br>કાલથી સમયસર આવજો — Please come on time from tomorrow 🙏</div>
+                </div>
+            </div>
+            <?php endif; ?>
             <?php if (!staff_is_readonly_session()): ?>
             <div class="ui-panel mb-3 d-print-none">
                 <div class="d-flex flex-wrap align-items-center gap-3">
@@ -135,10 +161,10 @@ $csrf_token = generate_csrf_token();
                         <div class="small text-muted mb-2"><i class="bi bi-clock"></i> Your shift: <b class="text-body"><?php echo ui_e(shift_label($P['user'])); ?></b></div>
                         <?php if (($_GET['early'] ?? '') === 'sent'): ?><div class="alert alert-warning py-2 mb-2"><i class="bi bi-hourglass-split"></i> Your shift is not over yet — early punch-out request sent to admin. It will be recorded after approval.</div><?php endif; ?>
                         <div class="d-flex flex-wrap gap-2">
-                            <span class="ui-pill <?php echo !empty($today_att['punch_in']) ? 'green' : 'gray'; ?>"><i class="bi bi-box-arrow-in-right"></i> In <?php echo $tf($today_att['punch_in'] ?? null) ?: '—'; ?></span>
+                            <span class="ui-pill <?php echo !empty($today_att['punch_in']) ? (!empty($todayLate) ? 'red' : 'green') : 'gray'; ?>"><i class="bi bi-box-arrow-in-right"></i> In <?php echo $tf($today_att['punch_in'] ?? null) ?: '—'; ?></span>
                             <span class="ui-pill gray"><i class="bi bi-cup-hot"></i> Lunch <?php echo $tf($today_att['lunch_out'] ?? null) ?: '—'; ?> – <?php echo $tf($today_att['lunch_in'] ?? null) ?: '—'; ?></span>
                             <span class="ui-pill <?php echo !empty($today_att['punch_out']) ? 'red' : 'gray'; ?>"><i class="bi bi-box-arrow-right"></i> Out <?php echo $tf($today_att['punch_out'] ?? null) ?: '—'; ?></span>
-                            <?php if ($todayState === 'working' || $todayState === 'lunch'): ?><span class="ui-pill blue"><i class="bi bi-stopwatch"></i> <span id="liveTimer" data-in="<?php echo ui_e(date('Y-m-d') . ' ' . $today_att['punch_in']); ?>">…</span></span><?php endif; ?>
+                            <?php if ($todayState === 'working' || $todayState === 'lunch'): ?><span class="ui-pill blue"><i class="bi bi-stopwatch"></i> <span id="liveTimer" data-in="<?php echo ui_e(date('c', strtotime(date('Y-m-d') . ' ' . $today_att['punch_in']))); ?>">…</span></span><?php endif; ?>
                         </div>
                     </div>
                     <div class="d-flex gap-2 flex-wrap">
@@ -189,6 +215,7 @@ $csrf_token = generate_csrf_token();
                 echo ui_stat($P['days_present'] . ($P['paid_off_days'] ? ' + ' . $P['paid_off_days'] : ''), 'Days present' . ($P['paid_off_days'] ? ' + paid off' : ''), 'bi-calendar-check', 'green');
                 echo ui_stat(format_attendance_duration((int) $P['minutes']), 'Hours worked', 'bi-stopwatch', 'blue');
                 echo ui_stat('₹' . number_format($gross_salary, 0), 'Earned (' . date('M', strtotime($start_date_of_month)) . ')', 'bi-wallet2', 'cyan');
+                echo ui_stat($late_days . ($late_days ? ' · ' . $late_total . 'm' : ''), 'Late days (' . date('M', strtotime($start_date_of_month)) . ')', 'bi-alarm', $late_days ? 'red' : 'green');
                 echo ui_stat((float) $penalty_days, 'Penalty days', 'bi-exclamation-octagon', $penalty_days > 0 ? 'red' : 'purple');
                 echo ui_stat('₹' . number_format($net_payable, 0), 'Net payable', 'bi-cash-coin', $net_payable < 0 ? 'red' : 'teal');
                 ?>
@@ -242,7 +269,7 @@ $csrf_token = generate_csrf_token();
                             <table class="ui-cards-sm ui-table text-center">
                                 <thead><tr><th>Date</th><th>In</th><th>Lunch Out</th><th>Lunch In</th><th>Out</th><th>Total Time</th></tr></thead>
                                 <tbody>
-                                <?php if ($logs_result->num_rows > 0): while ($row = $logs_result->fetch_assoc()): ?>
+                                <?php if ($logs_rows): foreach ($logs_rows as $row): ?>
                                     <tr>
                                         <td class="text-nowrap"><b><?php echo date('d M', strtotime($row['log_date'])); ?></b> <span class="text-muted small"><?php echo date('D', strtotime($row['log_date'])); ?></span></td>
                                         <?php if ((float) $row['is_leave'] >= 1): ?>
@@ -250,14 +277,14 @@ $csrf_token = generate_csrf_token();
                                         <?php elseif (empty($row['punch_in'])): ?>
                                             <td colspan="4"><span class="ui-pill red"><i class="bi bi-x-circle"></i> Absent<?php echo !empty($row['leave_reason']) ? ' · ' . ui_e(mb_substr((string) $row['leave_reason'], 0, 60)) : ''; ?></span></td><td>—</td>
                                         <?php else: $mins = (int) $row['total_worked_minutes']; ?>
-                                            <td><span class="ui-pill green"><?php echo $tf($row['punch_in']); ?></span></td>
+                                            <td><span class="ui-pill <?php echo $row['_late'] > 0 ? 'red' : 'green'; ?>"><?php echo $tf($row['punch_in']); ?></span><?php echo $row['_late'] > 0 ? '<div class="late-txt">⏰ ' . (int) $row['_late'] . ' min late</div>' : ''; ?></td>
                                             <td><?php echo $row['lunch_out'] ? '<span class="ui-pill gray">' . $tf($row['lunch_out']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                             <td><?php echo $row['lunch_in'] ? '<span class="ui-pill gray">' . $tf($row['lunch_in']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                             <td><?php echo $row['punch_out'] ? '<span class="ui-pill red">' . $tf($row['punch_out']) . '</span>' : '<span class="ui-pill amber">No OUT</span>'; ?></td>
                                             <td><?php echo $mins > 0 ? '<span class="ui-pill blue">' . intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm</span>' : '<span class="text-muted">—</span>'; ?><?php echo str_contains((string) $row['leave_reason'], '[Auto present]') ? '<div class="small text-muted">auto</div>' : ''; ?></td>
                                         <?php endif; ?>
                                     </tr>
-                                <?php endwhile; else: ?>
+                                <?php endforeach; else: ?>
                                     <tr><td colspan="6" class="text-muted py-4">No attendance records for this month.</td></tr>
                                 <?php endif; ?>
                                 </tbody>
@@ -299,7 +326,7 @@ $csrf_token = generate_csrf_token();
 <script>
 (function () {
     var t = document.getElementById('liveTimer'); if (t) {
-        var start = new Date(t.dataset.in.replace(' ', 'T'));
+        var start = new Date(t.dataset.in);
         var tick = function () { var s = Math.max(0, Math.floor((Date.now() - start) / 1000)); t.textContent = Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm since punch in'; };
         tick(); setInterval(tick, 30000);
     }

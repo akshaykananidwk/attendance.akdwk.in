@@ -47,7 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             die('Database Error (Punch In).');
         }
         $stmt->close();
-        sendWhatsAppGroupNotification("*$staff_name* • Punch IN at $time_now 🟢");
+        $lateMin = attendance_late_minutes($conn, payroll_user($conn, $user_id) ?: [], $today_date, $punch_time);
+        sendWhatsAppGroupNotification("*$staff_name* • Punch IN at $time_now 🟢" . ($lateMin > 0 ? " ⏰ $lateMin min late" : ''));
+        $uLate = payroll_user($conn, $user_id);
+        if ($lateMin > 0 && $uLate && !empty($uLate['phone_number']) && (int) ($uLate['msg_active'] ?? 1) === 1) {
+            sendWhatsAppDirectMessage((string) $uLate['phone_number'], "⏰ Hello $staff_name, આજે તમે *$lateMin મિનિટ* લેટ આવ્યા છો (shift " . date('h:i A', strtotime((string) ($uLate['shift_start_time'] ?: '09:30:00'))) . ", punch-in $time_now).\nકાલથી સમયસર આવજો 🙏");
+        }
 
         // Late Penalty Check
         $stmt_u = $conn->prepare("SELECT shift_start_time, phone_number, name FROM users WHERE id = ?");
