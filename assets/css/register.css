@@ -1,0 +1,27 @@
+/* Staff registration + documents pages */
+.reg-body { background: var(--ui-bg, #f3f6fc); min-height: 100vh; }
+.reg-top { background: linear-gradient(120deg, #0b1d4a, #1d4fd8); color: #fff; padding: 14px 18px 46px; display: flex; justify-content: space-between; align-items: center; }
+.reg-brand { color: #fff; text-decoration: none; font-weight: 800; display: flex; align-items: center; gap: 10px; font-size: 1.05rem; }
+.reg-brand img { border-radius: 9px; }
+.reg-wrap { max-width: 860px; margin: -32px auto 30px; padding: 0 14px; }
+.reg-wrap > h1, .reg-wrap > p { background: var(--ui-surface, #fff); margin: 0; padding: 18px 18px 4px; border-radius: 16px 16px 0 0; }
+.reg-wrap > p { padding: 0 18px 16px; border-radius: 0 0 16px 16px; margin-bottom: 14px !important; box-shadow: 0 8px 24px rgba(15, 35, 95, .07); }
+.reg-card { background: var(--ui-surface, #fff); border: 1px solid var(--ui-border, #e6ebf5); border-radius: 16px; padding: 18px; margin-bottom: 14px; box-shadow: 0 8px 24px rgba(15, 35, 95, .05); }
+.reg-h { font-size: 1.1rem; font-weight: 800; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.reg-h span { width: 28px; height: 28px; border-radius: 50%; background: #1d4fd8; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: .9rem; }
+.reg-card .form-label { font-weight: 600; font-size: .92rem; margin-bottom: 4px; }
+.doc-row { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--ui-border, #e6ebf5); flex-wrap: wrap; }
+.doc-row:last-child { border-bottom: 0; }
+.doc-ico { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex: 0 0 44px; }
+.doc-ok { background: #dcfce7; color: #15803d; } .doc-miss { background: #fee2e2; color: #b91c1c; } .doc-wait { background: #fef3c7; color: #92400e; }
+[data-bs-theme="dark"] .doc-ok { background: rgba(22, 163, 74, .2); color: #4ade80; }
+[data-bs-theme="dark"] .doc-miss { background: rgba(220, 38, 38, .2); color: #fca5a5; }
+[data-bs-theme="dark"] .doc-wait { background: rgba(217, 119, 6, .2); color: #fcd34d; }
+.doc-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--ui-border, #e6ebf5); }
+.docs-countdown { font-size: 1.6rem; font-weight: 800; }
+/* readable links + tabs (WCAG AA) */
+.reg-wrap a, .reg-card a { color: #1d4ed8; }
+[data-bs-theme="dark"] .reg-wrap a, [data-bs-theme="dark"] .reg-card a { color: #8ab8ff; }
+.nav-pills .nav-link { color: #1d4ed8; font-weight: 600; }
+.nav-pills .nav-link.active, [data-bs-theme="dark"] .nav-pills .nav-link.active { background: #1d4fd8; color: #fff !important; }
+[data-bs-theme="dark"] .nav-pills .nav-link:not(.active) { color: #8ab8ff; }

@@ -8,6 +8,7 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'staff') {
 }
 
 staff_require_can_mutate();
+staff_docs_enforce($conn); // documents overdue → no punching until uploaded
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $user_id = (int) $_SESSION['user_id'];

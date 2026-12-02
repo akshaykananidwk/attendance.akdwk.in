@@ -309,6 +309,16 @@ while ($cr && ($c = $cr->fetch_assoc())) {
 }
 ?>
 
+<?php
+// staff who have a registration profile → "Docs" button (number = missing documents)
+$saas_doc_users = [];
+if (function_exists('registration_ready') && registration_ready($conn)) {
+    $dq = $conn->query("SELECT user_id FROM staff_profiles WHERE company_id = " . (int) $company_id);
+    while ($dq && ($dr = $dq->fetch_row())) {
+        $saas_doc_users[(int) $dr[0]] = count(staff_docs_state($conn, (int) $dr[0])['missing']);
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -466,6 +476,7 @@ while ($cr && ($c = $cr->fetch_assoc())) {
                                         data-staff-travel-rate="<?php echo htmlspecialchars((string) ($row['travel_rate_per_km'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="bi bi-pencil"></i> Edit
                                     </button>
+                                    <?php if (isset($saas_doc_users[(int) $row['id']])): ?><a href="admin_registrations.php?id=<?php echo (int) $row['id']; ?>" class="btn btn-sm btn-outline-secondary mb-1"><i class="bi bi-folder2-open"></i> Docs<?php echo $saas_doc_users[(int) $row['id']] ? ' <span class="badge bg-danger">' . (int) $saas_doc_users[(int) $row['id']] . '</span>' : ''; ?></a><?php endif; ?>
                                     <?php else: ?>
                                     <span class="badge bg-secondary mb-1">Edit locked</span><br>
                                     <?php endif; ?>

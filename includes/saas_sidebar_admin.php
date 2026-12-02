@@ -22,6 +22,12 @@ if ($saas_is_auditor) {
         ],
     ];
 } else {
+    $saas_reg_badge = '';
+    if (isset($conn) && function_exists('registration_ready') && registration_ready($conn)) {
+        $saas_rq = @$conn->query("SELECT COUNT(*) FROM staff_profiles WHERE reg_status = 'pending' AND source = 'self' AND company_id = " . (int) get_company_id());
+        $saas_rn = $saas_rq ? (int) $saas_rq->fetch_row()[0] : 0;
+        $saas_reg_badge = $saas_rn > 0 ? ' <span class="badge rounded-pill bg-danger ms-1">' . $saas_rn . '</span>' : '';
+    }
     // Daily work first; rarely used pages are grouped under "More" (collapsed).
     $saas_menu = [
         'Daily' => [
@@ -32,6 +38,7 @@ if ($saas_is_auditor) {
             ['admin_manual_time.php', 'bi-clock-history', 'Manual Time'],
             ['admin_leaves.php', 'bi-calendar2-check', 'Approvals'],
             ['admin_travel.php', 'bi-bicycle', 'Bike Trips'],
+            ['admin_registrations.php', 'bi-person-plus', 'New Registrations' . $saas_reg_badge],
         ],
         'Salary' => [
             ['admin_reports.php', 'bi-bar-chart-line-fill', 'Salary Reports'],
@@ -88,7 +95,7 @@ if (isset($conn) && $conn instanceof mysqli && !$saas_is_auditor) {
 $saas_index = [];
 foreach ($saas_menu as $saas_items) {
     foreach ($saas_items as [$saas_h, $saas_i, $saas_l]) {
-        $saas_index[] = ['t' => html_entity_decode($saas_l), 'u' => $saas_h, 'i' => $saas_i, 'k' => 'Page'];
+        $saas_index[] = ['t' => trim(html_entity_decode(strip_tags($saas_l))), 'u' => $saas_h, 'i' => $saas_i, 'k' => 'Page'];
     }
 }
 if (isset($conn) && $conn instanceof mysqli) {

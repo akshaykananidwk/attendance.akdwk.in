@@ -17,6 +17,8 @@ if (isset($_SESSION['user_id'])) {
         header("Location: admin/admin_reports.php");
     } elseif ($_SESSION['role'] === 'admin' || $_SESSION['role'] === 'manager' || $_SESSION['role'] === 'hr') {
         header("Location: admin/admin_dashboard.php");
+    } elseif ($_SESSION['role'] === 'applicant') {
+        header('Location: staff_documents.php');
     } else {
         header("Location: staff_dashboard.php");
     }
@@ -106,6 +108,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 header("Location: admin/admin_reports.php");
             } elseif ($user['role'] === 'admin' || $user['role'] === 'manager' || $user['role'] === 'hr') {
                 header("Location: admin/admin_dashboard.php");
+            } elseif ($user['role'] === 'applicant') {
+                header('Location: staff_documents.php');
             } else {
                 header("Location: staff_dashboard.php");
             }
@@ -184,6 +188,9 @@ $csrf_token = generate_csrf_token();
                 </div>
                 <button type="submit" class="lg-btn" id="loginBtn"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Sign In Securely</button>
             </form>
+            <?php if (function_exists('registration_open') && registration_open($conn)): ?>
+            <a href="register.php" class="lg-register"><i class="bi bi-person-plus" aria-hidden="true"></i> New staff? Register here</a>
+            <?php endif; ?>
             <p class="lg-wa"><i class="bi bi-whatsapp" aria-hidden="true"></i>Integrated with WhatsApp Cloud API</p>
         </section>
     </main>

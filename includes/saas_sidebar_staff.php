@@ -1,6 +1,10 @@
 <?php
 $saas_cur = basename($_SERVER['PHP_SELF'] ?? '');
 $saas_bike = false;
+$saas_docs = null;
+if (isset($conn) && function_exists('staff_docs_state') && registration_ready($conn) && !empty($_SESSION['user_id'])) {
+    $saas_docs = staff_docs_state($conn, (int) $_SESSION['user_id']);
+}
 if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !empty($_SESSION['user_id'])) {
     $saas_tu = travel_user($conn, (int) $_SESSION['user_id']);
     $saas_bike = $saas_tu && (int) $saas_tu['travel_enabled'] === 1;
@@ -18,6 +22,7 @@ if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !e
         <a href="staff_leave.php" class="<?php echo $saas_cur === 'staff_leave.php' ? 'active' : ''; ?>"><i class="bi bi-calendar-event"></i> Request Leave</a>
         <?php if ($saas_bike || $saas_cur === 'staff_travel.php'): ?><a href="staff_travel.php" class="<?php echo $saas_cur === 'staff_travel.php' ? 'active' : ''; ?>"><i class="bi bi-bicycle"></i> Bike Trips</a><?php endif; ?>
         <a href="staff_tasks_history.php" class="<?php echo $saas_cur === 'staff_tasks_history.php' ? 'active' : ''; ?>"><i class="bi bi-clock-history"></i> Work History</a>
+        <?php if (($saas_docs['required'] ?? false) || $saas_cur === 'staff_documents.php'): ?><a href="staff_documents.php" class="<?php echo $saas_cur === 'staff_documents.php' ? 'active' : ''; ?>"><i class="bi bi-folder2-open"></i> My Documents<?php if (!empty($saas_docs['missing'])): ?> <span class="badge rounded-pill bg-danger"><?php echo count($saas_docs['missing']); ?></span><?php endif; ?></a><?php endif; ?>
         <details class="saas-more" <?php echo $saas_cur === 'staff_resignation.php' ? 'open' : ''; ?>>
             <summary class="saas-nav-section-label">More <i class="bi bi-chevron-down"></i></summary>
             <a href="staff_resignation.php" class="<?php echo $saas_cur === 'staff_resignation.php' ? 'active' : ''; ?>"><i class="bi bi-door-open"></i> Resignation</a>
@@ -33,6 +38,10 @@ if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !e
     <?php endforeach; ?>
     <a href="#" onclick="toggleSidebar();return false;"><i class="bi bi-grid"></i><span>More</span></a>
 </nav>
+<?php if (!empty($saas_docs['missing']) && $saas_cur !== 'staff_documents.php'): ?>
+<template id="uiDocsTpl"><a href="staff_documents.php" class="alert alert-warning d-flex align-items-center gap-2 fw-semibold text-decoration-none mb-3 d-print-none" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5"></i><span><?php echo count($saas_docs['missing']); ?> document(s) pending — upload within <b><?php echo (int) $saas_docs['hours_left']; ?> hours</b> or your panel will be locked.</span><span class="ms-auto btn btn-sm btn-warning fw-bold">Upload</span></a></template>
+<?php endif; ?>
 <template id="uiTopbarTpl">
     <div class="ui-topbar d-print-none">
         <button class="ui-icon-btn ui-menu-toggle" type="button" onclick="toggleSidebar()" aria-label="Menu"><i class="bi bi-list"></i></button>
@@ -64,6 +73,7 @@ if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !e
         var main = document.querySelector('.main-content'), tpl = document.getElementById('uiTopbarTpl');
         if (!main || !tpl || document.querySelector('.ui-topbar')) return;
         main.insertBefore(tpl.content.cloneNode(true), main.firstChild);
+        var dt = document.getElementById('uiDocsTpl'), tb = main.querySelector('.ui-topbar'); if (dt && tb) tb.after(dt.content.cloneNode(true));
         main.querySelectorAll('.dashboard-header .mobile-toggle').forEach(function (b) { b.remove(); });
         apply(document.documentElement.getAttribute('data-bs-theme') || 'light');
         document.getElementById('uiThemeBtn').addEventListener('click', function () { var t = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); });
