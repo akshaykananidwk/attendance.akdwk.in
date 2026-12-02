@@ -6,6 +6,13 @@ function v_date(?string $d): bool
 
     return $dt && $dt->format('Y-m-d') === $d && $d >= '2000-01-01' && $d <= date('Y-m-d', strtotime('+1 year'));
 }
+/** A real calendar date of birth (any year from 1900), not in the future. */
+function v_birth_date(?string $d): bool
+{
+    $dt = DateTime::createFromFormat('!Y-m-d', (string) $d);
+
+    return $dt && $dt->format('Y-m-d') === $d && $d >= '1900-01-01' && $d <= date('Y-m-d');
+}
 function v_time(?string $t, bool $allowEmpty = true): bool
 {
     $t = trim((string) $t);

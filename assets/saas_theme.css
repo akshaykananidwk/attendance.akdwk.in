@@ -780,3 +780,11 @@ h5, .h5 { font-size: 1rem; } h4, .h4 { font-size: 1.12rem; } h3, .h3 { font-size
 @keyframes lateIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 768px) { .late-big { font-size: 1.08rem; } .late-big b { font-size: 1.35rem; } .late-ico { font-size: 1.9rem; } }
 @media (prefers-reduced-motion: reduce) { .late-ico, .late-banner { animation: none; } }
+
+/* language picker (English / ગુજરાતી / हिंदी) */
+.i18n-pick { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.i18n-pick a { padding: 5px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem; text-decoration: none; color: var(--ui-text); border: 1px solid var(--ui-border); background: var(--ui-surface); }
+.i18n-pick a.on { background: #1d4fd8; border-color: #1d4fd8; color: #fff !important; }
+.i18n-light a { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .45); }
+.i18n-light a.on { background: #fff; color: #0b1d4a !important; border-color: #fff; }
+.ui-lang-menu .dropdown-item.on { font-weight: 800; color: #1d4fd8; }

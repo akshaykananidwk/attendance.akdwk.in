@@ -4,6 +4,7 @@
     'use strict';
     var T = window.TRAVEL || {}, trip = T.trip, rate = +T.rate || 0;
     var $ = function (id) { return document.getElementById(id); };
+    var tr = window.__t || function (x) { return x; }; // translate (T = window.TRAVEL, L = Leaflet map library)
     var watchId = null, buf = [], lastKept = null, lastPos = null, localKm = 0, serverKm = trip ? +trip.km || 0 : 0;
     var map = null, line = null, me = null, timer = null, flushTimer = null, wake = null, sending = false;
     var BKEY = function () { return 'akdwk_trip_buf_' + (trip ? trip.id : 0); };
@@ -53,7 +54,7 @@
         lastPos = { lat: pt.lat, lng: pt.lng, acc: pt.acc, at: Date.now() };
         var g = $('trGps');
         if (g) g.innerHTML = (pt.acc <= 30 ? '<span class="text-success">●</span> GPS good' : pt.acc <= 80 ? '<span class="text-warning">●</span> GPS ok' : '<span class="text-danger">●</span> GPS weak — go in open sky')
-            + ' (±' + pt.acc + ' m)' + (buf.length ? ' · ' + buf.length + ' point(s) waiting to send' : '');
+            + ' (±' + pt.acc + ' m)' + (buf.length ? ' · ' + buf.length + ' ' + tr('point(s) waiting to send') : '');
         if (me) me.setLatLng([pt.lat, pt.lng]); else if (map) me = L.circleMarker([pt.lat, pt.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map);
         if (pt.acc > 80) return;
         if (lastKept) {
@@ -69,10 +70,10 @@
     }
     function onErr(e) {
         var g = $('trGps'); if (!g) return;
-        g.innerHTML = '<span class="text-danger fw-bold">' + (e.code === 1 ? 'Location is blocked. Allow location for this site in phone settings, then reload.' : 'Searching GPS… go in open sky.') + '</span>';
+        g.innerHTML = '<span class="text-danger fw-bold">' + (e.code === 1 ? tr('Location is blocked. Allow location for this site in phone settings, then reload.') : tr('Searching GPS… go in open sky.')) + '</span>';
     }
     function startWatch() {
-        if (!('geolocation' in navigator)) { msg('This phone/browser does not give GPS location.', 'danger'); return; }
+        if (!('geolocation' in navigator)) { msg(tr('This phone/browser does not give GPS location.'), 'danger'); return; }
         if (watchId !== null) return;
         watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
         flushTimer = setInterval(flush, 20000);
@@ -125,7 +126,7 @@
             if (r.ok) {
                 buf = buf.slice(batch.length); save();
                 if (r.trip) { serverKm = +r.trip.km || 0; localKm = 0; showKm(); }
-            } else if (r.ended) { msg('This trip was ended on the server.', 'warning'); finishUi(); }
+            } else if (r.ended) { msg(tr('This trip was ended on the server.'), 'warning'); finishUi(); }
             else if (r.login) location.href = 'login.php';
         }).catch(function () { sending = false; /* offline: keep buffer, try later */ });
     }
@@ -156,27 +157,27 @@
     var startBtn = $('trStartBtn');
     if (startBtn) startBtn.addEventListener('click', function () {
         var dest = ($('trDest').value || '').trim();
-        if (dest.length < 2) { msg('Please say or type where you are going.', 'warning'); $('trDest').focus(); return; }
-        startBtn.disabled = true; startBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Getting location…';
+        if (dest.length < 2) { msg(tr('Please say or type where you are going.'), 'warning'); $('trDest').focus(); return; }
+        startBtn.disabled = true; startBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + tr('Getting location…');
         oneFix(10000).then(function (fix) {
-            if (fix && fix.denied) { throw new Error('Location is blocked. Allow location for this site in phone settings, then try again.'); }
+            if (fix && fix.denied) { throw new Error(tr('Location is blocked. Allow location for this site in phone settings, then try again.')); }
             var d = { destination: dest, odometer: $('trOdoStart').value || null };
             if (fix) { d.lat = fix.lat; d.lng = fix.lng; d.acc = fix.acc; }
             return api('start', d);
         }).then(function (r) {
-            if (!r.ok) throw new Error(r.error || 'Could not start.');
+            if (!r.ok) throw new Error(r.error || tr('Could not start.'));
             trip = { id: r.trip.id, started_ts: r.trip.started_ts, km: 0, destination: r.trip.destination };
             serverKm = 0; localKm = 0; buf = []; lastKept = null; T.route = [];
-            msg('Trip started. Have a safe ride! 🏍', 'success'); liveUi();
+            msg(tr('Trip started. Have a safe ride! 🏍'), 'success'); liveUi();
         }).catch(function (e) {
-            msg(esc(e.message || 'Network problem. Try again.'), 'danger');
-        }).then(function () { startBtn.disabled = false; startBtn.innerHTML = '<i class="bi bi-play-circle-fill"></i> Start trip'; });
+            msg(esc(e.message || tr('Network problem. Try again.')), 'danger');
+        }).then(function () { startBtn.disabled = false; startBtn.innerHTML = '<i class="bi bi-play-circle-fill"></i> ' + tr('Start trip'); });
     });
 
     var endBtn = $('trEndBtn');
     if (endBtn) endBtn.addEventListener('click', function () {
-        if (!trip || !confirm('End this trip now?')) return;
-        endBtn.disabled = true; endBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving…';
+        if (!trip || !confirm(tr('End this trip now?'))) return;
+        endBtn.disabled = true; endBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + tr('Saving…');
         oneFix(6000).then(function (fix) {
             var d = { trip_id: trip.id, points: buf.slice(0, 600), odometer: $('trOdoEnd').value || null, note: $('trNote').value || '' };
             if (fix && !fix.denied) { d.lat = fix.lat; d.lng = fix.lng; d.acc = fix.acc; }
@@ -184,34 +185,34 @@
         }).then(function (r) {
             if (r.ok || r.ended) {
                 var t = r.trip || {};
-                msg('✅ Trip saved: <b>' + (+t.km || 0).toFixed(2) + ' km</b> = <b>₹' + (+t.amount || 0).toFixed(2) + '</b> added to this month.', 'success');
+                msg('✅ ' + tr('Trip saved:') + ' <b>' + (+t.km || 0).toFixed(2) + ' km</b> = <b>₹' + (+t.amount || 0).toFixed(2) + '</b> ' + tr('added to this month.'), 'success');
                 finishUi();
-            } else throw new Error(r.error || 'Could not end the trip.');
+            } else throw new Error(r.error || tr('Could not end the trip.'));
         }).catch(function (e) {
-            msg(esc(e.message || 'No network. Your route is saved on the phone — press End again when you have signal.'), 'danger');
-            endBtn.disabled = false; endBtn.innerHTML = '<i class="bi bi-stop-circle-fill"></i> End trip — reached';
+            msg(esc(e.message || tr('No network. Your route is saved on the phone — press End again when you have signal.')), 'danger');
+            endBtn.disabled = false; endBtn.innerHTML = '<i class="bi bi-stop-circle-fill"></i> ' + tr('End trip — reached');
         });
     });
 
     var cancelBtn = $('trCancelBtn');
     if (cancelBtn) cancelBtn.addEventListener('click', function () {
-        if (!trip || !confirm('Cancel this trip? No km will be counted.')) return;
-        api('cancel', { trip_id: trip.id }).then(function () { msg('Trip cancelled.', 'secondary'); finishUi(); });
+        if (!trip || !confirm(tr('Cancel this trip? No km will be counted.'))) return;
+        api('cancel', { trip_id: trip.id }).then(function () { msg(tr('Trip cancelled.'), 'secondary'); finishUi(); });
     });
 
     /* ---------- voice: say the destination ---------- */
     var mic = $('trMic'), SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (mic) {
-        if (!SR) { mic.addEventListener('click', function () { $('trMicMsg').textContent = 'Voice is not supported on this browser — please type. (Use Chrome.)'; }); }
+        if (!SR) { mic.addEventListener('click', function () { $('trMicMsg').textContent = tr('Voice is not supported on this browser — please type. (Use Chrome.)'); }); }
         else {
             var rec = null, on = false;
             mic.addEventListener('click', function () {
                 if (on && rec) { rec.stop(); return; }
                 rec = new SR(); rec.lang = $('trLang').value; rec.interimResults = true; rec.maxAlternatives = 1;
-                rec.onstart = function () { on = true; mic.classList.add('btn-danger'); mic.classList.remove('btn-outline-primary'); $('trMicMsg').textContent = '🎙 Listening… say the place'; };
+                rec.onstart = function () { on = true; mic.classList.add('btn-danger'); mic.classList.remove('btn-outline-primary'); $('trMicMsg').textContent = '🎙 ' + tr('Listening… say the place'); };
                 rec.onresult = function (ev) { var s = ''; for (var i = 0; i < ev.results.length; i++) s += ev.results[i][0].transcript; $('trDest').value = s.trim(); };
-                rec.onerror = function (ev) { $('trMicMsg').textContent = ev.error === 'not-allowed' ? 'Microphone is blocked — allow it or type.' : 'Could not hear clearly — try again or type.'; };
-                rec.onend = function () { on = false; mic.classList.remove('btn-danger'); mic.classList.add('btn-outline-primary'); if ($('trDest').value) $('trMicMsg').textContent = '✔ Check the text, then press Start'; };
+                rec.onerror = function (ev) { $('trMicMsg').textContent = ev.error === 'not-allowed' ? tr('Microphone is blocked — allow it or type.') : tr('Could not hear clearly — try again or type.'); };
+                rec.onend = function () { on = false; mic.classList.remove('btn-danger'); mic.classList.add('btn-outline-primary'); if ($('trDest').value) $('trMicMsg').textContent = '✔ ' + tr('Check the text, then press Start'); };
                 try { rec.start(); } catch (e) {}
             });
         }

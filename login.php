@@ -82,6 +82,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION['role'] = $user['role'];
             $_SESSION['company_id'] = $user['company_id'];
             $_SESSION['branch_id'] = $user['branch_id'];
+            i18n_on_login($conn, (int) $user['id']);
             if (!empty($_POST['remember'])) {
                 remember_issue($conn, (int) $user['id']);
             }
@@ -134,7 +135,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 $csrf_token = generate_csrf_token();
 ?>
 <!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -148,6 +149,7 @@ $csrf_token = generate_csrf_token();
 </head>
 <body>
 <div class="login-page">
+    <div class="lg-lang"><?php echo i18n_picker('i18n-light'); ?></div>
     <main class="login-main" aria-labelledby="loginTitle">
         <header class="lg-brand">
             <div class="lg-logo" aria-hidden="true">

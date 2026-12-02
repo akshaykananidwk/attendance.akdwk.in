@@ -315,7 +315,7 @@ $saas_doc_users = [];
 if (function_exists('registration_ready') && registration_ready($conn)) {
     $dq = $conn->query("SELECT user_id FROM staff_profiles WHERE company_id = " . (int) $company_id);
     while ($dq && ($dr = $dq->fetch_row())) {
-        $saas_doc_users[(int) $dr[0]] = count(staff_docs_state($conn, (int) $dr[0])['missing']);
+        $saas_doc_users[(int) $dr[0]] = staff_docs_state($conn, (int) $dr[0])['pending'];
     }
 }
 ?>

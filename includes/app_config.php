@@ -243,5 +243,6 @@ function app_pwa_head(?string $root = null): string
         . '<link rel="icon" href="' . $r . 'favicon.ico" sizes="any">'
         . '<link rel="icon" type="image/svg+xml" href="' . $r . 'assets/icons/favicon.svg">'
         . '<link rel="icon" type="image/png" sizes="32x32" href="' . $r . 'assets/icons/favicon-32.png">'
+        . (function_exists('i18n_js') ? i18n_js() : '')
         . '<script src="' . $r . 'assets/pwa.js?v=' . $v . '" defer></script>';
 }

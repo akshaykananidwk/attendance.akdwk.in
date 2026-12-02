@@ -23,6 +23,43 @@ function staff_doc_types(): array
     ];
 }
 
+/** Profile details that must be filled after registering (same 72-hour deadline as documents). */
+function staff_profile_required(): array
+{
+    return [
+        'dob' => 'Date of birth',
+        'address' => 'Full address',
+        'city' => 'City / village',
+        'emergency' => 'Emergency contact',
+        'bank' => 'Bank account details',
+    ];
+}
+
+function staff_profile_missing(?array $p): array
+{
+    if (!$p) {
+        return [];
+    }
+    $m = [];
+    if (empty($p['dob'])) {
+        $m[] = 'dob';
+    }
+    if (trim((string) ($p['address'] ?? '')) === '') {
+        $m[] = 'address';
+    }
+    if (trim((string) ($p['city'] ?? '')) === '') {
+        $m[] = 'city';
+    }
+    if (trim((string) ($p['emergency_name'] ?? '')) === '' || trim((string) ($p['emergency_phone'] ?? '')) === '') {
+        $m[] = 'emergency';
+    }
+    if (empty($p['bank_account_enc']) || empty($p['bank_ifsc'])) {
+        $m[] = 'bank';
+    }
+
+    return $m;
+}
+
 function registration_ready(mysqli $conn): bool
 {
     static $ok = null;
@@ -187,13 +224,13 @@ function staff_profile(mysqli $conn, int $userId): ?array
 }
 
 /**
- * Document status of a user: which required documents are still missing (or rejected) and the deadline.
+ * Status of a user: missing (or rejected) documents, missing profile details, and the deadline.
  * @return array{required:bool,missing:array,docs:array,due_ts:int,overdue:bool,hours_left:int,profile:?array}
  */
 function staff_docs_state(mysqli $conn, int $userId): array
 {
     $p = staff_profile($conn, $userId);
-    $s = ['required' => false, 'missing' => [], 'docs' => [], 'due_ts' => 0, 'overdue' => false, 'hours_left' => 0, 'profile' => $p];
+    $s = ['required' => false, 'missing' => [], 'missing_details' => [], 'pending' => 0, 'docs' => [], 'due_ts' => 0, 'overdue' => false, 'hours_left' => 0, 'profile' => $p];
     if (!$p || (int) $p['docs_required'] !== 1) {
         return $s;
     }
@@ -205,8 +242,10 @@ function staff_docs_state(mysqli $conn, int $userId): array
             $s['missing'][] = $t;
         }
     }
+    $s['missing_details'] = staff_profile_missing($p);
+    $s['pending'] = count($s['missing']) + count($s['missing_details']);
     $s['due_ts'] = strtotime((string) ($p['docs_due_at'] ?: $p['registered_at'])) ?: time();
-    $s['overdue'] = $s['missing'] && time() > $s['due_ts'];
+    $s['overdue'] = $s['pending'] > 0 && time() > $s['due_ts'];
     $s['hours_left'] = max(0, (int) ceil(($s['due_ts'] - time()) / 3600));
 
     return $s;

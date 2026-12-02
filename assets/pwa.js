@@ -37,12 +37,13 @@
         if (document.getElementById('pwaSheet') || get(KEY) === today()) return;
         css();
         var name = (document.querySelector('meta[name="application-name"]') || {}).content || 'Krishna Attendance';
-        var d = document.createElement('div'); d.className = 'pwa-sheet' + (document.querySelector('.ui-bottom-nav') ? '' : ' pwa-top'); d.id = 'pwaSheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Install the app');
-        var body = '<div class="pwa-row"><img src="' + base + 'assets/icons/icon-192.png" alt=""><div><div class="pwa-t">Install ' + name + ' app</div><div class="pwa-s">એપ ઇન્સ્ટોલ કરો — હોમ સ્ક્રીન પરથી સીધું ખોલો, ઝડપી અને સરળ.</div></div></div>';
+        var T = window.__t || function (x) { return x; };
+        var d = document.createElement('div'); d.className = 'pwa-sheet' + (document.querySelector('.ui-bottom-nav') ? '' : ' pwa-top'); d.id = 'pwaSheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', T('Install the app'));
+        var body = '<div class="pwa-row"><img src="' + base + 'assets/icons/icon-192.png" alt=""><div><div class="pwa-t">' + T('Install the app') + ' — ' + name + '</div><div class="pwa-s">' + T('Open it straight from your home screen — fast and easy.') + '</div></div></div>';
         if (mode === 'ios') {
-            body += '<div class="pwa-ios">1. નીચે <b>Share ⬆︎</b> બટન દબાવો<br>2. <b>"Add to Home Screen" ➕</b> પસંદ કરો<br>3. <b>Add</b> દબાવો</div><div class="pwa-btns"><button class="pwa-no" data-a="later">Later</button></div>';
+            body += '<div class="pwa-ios">1. ' + T('Tap the Share ⬆︎ button below') + '<br>2. ' + T('Choose "Add to Home Screen" ➕') + '<br>3. ' + T('Tap Add') + '</div><div class="pwa-btns"><button class="pwa-no" data-a="later">' + T('Later') + '</button></div>';
         } else {
-            body += '<div class="pwa-btns"><button class="pwa-no" data-a="later">Later</button><button class="pwa-go" data-a="install">Install app</button></div>';
+            body += '<div class="pwa-btns"><button class="pwa-no" data-a="later">' + T('Later') + '</button><button class="pwa-go" data-a="install">' + T('Install app') + '</button></div>';
         }
         d.innerHTML = body;
         d.addEventListener('click', function (e) {

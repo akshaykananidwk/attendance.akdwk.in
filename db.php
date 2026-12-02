@@ -340,6 +340,8 @@ require_once __DIR__ . '/includes/salary_engine.php';
 require_once __DIR__ . '/includes/payroll.php';
 require_once __DIR__ . '/includes/travel.php';
 require_once __DIR__ . '/includes/staff_docs.php';
+require_once __DIR__ . '/includes/i18n.php';
+require_once __DIR__ . '/includes/office_rules.php';
 require_once __DIR__ . '/includes/ui.php';
 require_once __DIR__ . '/includes/leave_policy.php';
 require_once __DIR__ . '/includes/attendance_automation.php';
@@ -350,3 +352,6 @@ require_once __DIR__ . '/includes/public_layout.php';
 require_once __DIR__ . '/includes/validate.php';
 require_once __DIR__ . '/includes/remember_me.php';
 remember_auto_login($conn);
+
+// translate pages for users who chose Gujarati / Hindi (English: no buffering)
+i18n_start_buffer();

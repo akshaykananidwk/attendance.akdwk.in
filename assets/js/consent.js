@@ -25,9 +25,10 @@
     }
     function open() {
         if (document.getElementById('ckBar')) return; css();
+        var T = window.__t || function (x) { return x; };
         var d = document.createElement('div'); d.className = 'ck-bar'; d.id = 'ckBar'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-live', 'polite'); d.setAttribute('aria-label', 'Cookie consent');
-        d.innerHTML = '<div>🍪 <b>We use cookies.</b> Essential cookies keep you signed in and protect the site. ' + (GA ? 'With your permission we also use analytics cookies to improve the app. ' : '') + '<a href="' + PRIV + '#cookies">Privacy &amp; Cookie Policy</a></div>'
-            + '<div class="ck-btns"><button type="button" class="ck-ess" data-c="ess">Only necessary</button><button type="button" class="ck-all" data-c="all">Accept all</button></div>';
+        d.innerHTML = '<div>🍪 <b>' + T('We use cookies.') + '</b> ' + T('Essential cookies keep you signed in and protect the site.') + ' ' + (GA ? T('With your permission we also use analytics cookies to improve the app.') + ' ' : '') + '<a href="' + PRIV + '#cookies">' + T('Privacy & Cookie Policy').replace('&', '&amp;') + '</a></div>'
+            + '<div class="ck-btns"><button type="button" class="ck-ess" data-c="ess">' + T('Only necessary') + '</button><button type="button" class="ck-all" data-c="all">' + T('Accept all') + '</button></div>';
         d.addEventListener('click', function (e) { var c = e.target.getAttribute('data-c'); if (!c) return; var v = save(c === 'all'); d.remove(); document.documentElement.classList.remove('ck-open'); window.removeEventListener('resize', fit); if (v.a) loadGA(); });
         document.body.appendChild(d);
         /* reserve room under the page so the banner never hides a button (e.g. Login) — the page can scroll it into view */

@@ -96,7 +96,7 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($done) {
                     write_audit_log($conn, 'registration.approve', "user={$id} type={$type} amount={$amt} mode={$mode}", 'user', (string) $id);
                     $st8 = staff_docs_state($conn, $id);
-                    $docLine = $st8['missing'] ? "\nPlease upload " . count($st8['missing']) . ' pending document(s) before ' . date('d M, h:i A', $st8['due_ts']) . '.' : '';
+                    $docLine = $st8['pending'] ? "\nPlease complete " . $st8['pending'] . ' pending item(s) (documents / profile) in the app before ' . date('d M, h:i A', $st8['due_ts']) . '.' : '';
                     if (function_exists('sendWhatsAppAsync')) {
                         sendWhatsAppAsync((string) $R['phone_number'], "✅ Welcome to " . app_brand() . ", {$R['name']}!\nYour joining is approved. Log in with your number {$R['phone_number']}.\nShift: " . date('h:i A', strtotime($s1)) . ($s2v ? ' – ' . date('h:i A', strtotime($s2v)) : '') . $docLine);
                     }
@@ -233,7 +233,7 @@ $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                                 'Registered' => date('d M Y, h:i A', strtotime($R['registered_at'])),
                                 'Date of birth' => $R['dob'] ? date('d M Y', strtotime($R['dob'])) : '—',
                                 'Alternate no.' => $R['alt_phone'] ?: '—', 'Email' => $R['email'] ?: '—',
-                                'Address' => $R['address'] . ', ' . $R['city'],
+                                'Address' => trim(($R['address'] ?? '') . ', ' . ($R['city'] ?? ''), ' ,') ?: '—',
                                 'Education' => $R['qualification'] ?: '—', 'Experience' => $R['experience'] ?: '—',
                                 'Wants to join' => $R['expected_join'] ? date('d M Y', strtotime($R['expected_join'])) : '—',
                                 'Wants timing' => date('h:i A', strtotime((string) $R['shift_start_time'])) . (!empty($R['shift_end_time']) ? ' – ' . date('h:i A', strtotime((string) $R['shift_end_time'])) : ''),
@@ -245,11 +245,12 @@ $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                             <tr><th class="text-muted fw-semibold" style="width:38%"><?php echo $e($k); ?></th><td><?php echo $e($v); ?></td></tr>
                             <?php endforeach; ?>
                         </tbody></table>
+                        <?php if ($state['missing_details']): ?><div class="alert alert-warning small py-2">Not filled yet: <?php echo $e(implode(', ', array_map(static fn ($k) => staff_profile_required()[$k], $state['missing_details']))); ?></div><?php endif; ?>
                     </div>
                     <div class="col-lg-6">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div class="fw-bold"><i class="bi bi-folder2-open"></i> Documents <?php if ($state['required']): ?><span class="badge <?php echo $state['missing'] ? 'bg-danger' : 'bg-success'; ?>"><?php echo $state['missing'] ? count($state['missing']) . ' pending' : 'complete'; ?></span><?php endif; ?></div>
-                            <?php if ($state['required'] && $state['missing']): ?><div class="small <?php echo $state['overdue'] ? 'text-danger fw-bold' : 'text-muted'; ?>"><?php echo $state['overdue'] ? '⛔ deadline over' : '⏳ ' . (int) $state['hours_left'] . ' h left'; ?></div><?php endif; ?>
+                            <?php if ($state['required'] && $state['pending']): ?><div class="small <?php echo $state['overdue'] ? 'text-danger fw-bold' : 'text-muted'; ?>"><?php echo $state['overdue'] ? '⛔ deadline over' : '⏳ ' . (int) $state['hours_left'] . ' h left'; ?></div><?php endif; ?>
                         </div>
                         <?php foreach (staff_doc_types() as $t => [$label]): $d = $state['docs'][$t] ?? null; ?>
                         <div class="doc-row">
@@ -278,7 +279,7 @@ $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                         <?php if ($canApprove): ?>
                         <form method="post" class="d-flex flex-wrap gap-2 mt-2">
                             <input type="hidden" name="csrf_token" value="<?php echo $e($csrf); ?>"><input type="hidden" name="user_id" value="<?php echo (int) $R['uid']; ?>">
-                            <?php if ($state['required'] && $state['missing']): ?><button name="act" value="extend" class="btn btn-sm btn-outline-primary"><i class="bi bi-clock"></i> Give <?php echo STAFF_DOCS_HOURS; ?> more hours</button><?php endif; ?>
+                            <?php if ($state['required'] && $state['pending']): ?><button name="act" value="extend" class="btn btn-sm btn-outline-primary"><i class="bi bi-clock"></i> Give <?php echo STAFF_DOCS_HOURS; ?> more hours</button><?php endif; ?>
                             <input type="hidden" name="required" value="<?php echo $state['required'] ? 0 : 1; ?>">
                             <button name="act" value="not_required" class="btn btn-sm btn-outline-secondary"><?php echo $state['required'] ? 'Documents not needed' : 'Require documents again'; ?></button>
                         </form>
@@ -308,7 +309,7 @@ $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                             <input type="number" class="form-control form-control-sm mt-1" name="travel_rate_per_km" min="0" max="1000" step="0.01" value="0" aria-label="₹ per km" placeholder="₹ per km"></div>
                     </div>
                     <button class="btn btn-success btn-lg fw-bold mt-3 px-4"><i class="bi bi-person-check"></i> Approve &amp; add to staff</button>
-                    <?php if ($state['required'] && $state['missing']): ?><div class="small text-muted mt-2">You can approve now; the <?php echo count($state['missing']); ?> missing document(s) must still be uploaded by <?php echo $e(date('d M, h:i A', $state['due_ts'])); ?> or their panel locks.</div><?php endif; ?>
+                    <?php if ($state['required'] && $state['pending']): ?><div class="small text-muted mt-2">You can approve now; the <?php echo (int) $state['pending']; ?> pending item(s) must still be uploaded by <?php echo $e(date('d M, h:i A', $state['due_ts'])); ?> or their panel locks.</div><?php endif; ?>
                 </form>
                 <form method="post" class="d-flex flex-wrap gap-2 align-items-center">
                     <input type="hidden" name="csrf_token" value="<?php echo $e($csrf); ?>"><input type="hidden" name="user_id" value="<?php echo (int) $R['uid']; ?>">
@@ -361,7 +362,7 @@ $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                         </div>
                         <div class="small mt-1 d-flex flex-wrap gap-2">
                             <span><i class="bi bi-clock"></i> <?php echo $e(date('h:i A', strtotime((string) $x['shift_start_time']))); ?></span>
-                            <?php if ($s['required']): ?><span class="badge <?php echo !$s['missing'] ? 'bg-success' : ($s['overdue'] ? 'bg-danger' : 'bg-warning text-dark'); ?>"><?php echo !$s['missing'] ? 'Documents complete' : count($s['missing']) . ' doc(s) pending' . ($s['overdue'] ? ' · overdue' : ' · ' . $s['hours_left'] . ' h left'); ?></span><?php endif; ?>
+                            <?php if ($s['required']): ?><span class="badge <?php echo !$s['pending'] ? 'bg-success' : ($s['overdue'] ? 'bg-danger' : 'bg-warning text-dark'); ?>"><?php echo !$s['pending'] ? 'Profile complete' : count($s['missing']) . ' doc(s) · ' . count($s['missing_details']) . ' detail(s) pending' . ($s['overdue'] ? ' · overdue' : ' · ' . $s['hours_left'] . ' h left'); ?></span><?php endif; ?>
                         </div>
                     </a>
                     <?php endforeach; ?>

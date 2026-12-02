@@ -110,6 +110,9 @@ function remember_auto_login(mysqli $conn): void
     $_SESSION['role'] = $user['role'];
     $_SESSION['company_id'] = $user['company_id'];
     $_SESSION['branch_id'] = $user['branch_id'];
+    if (function_exists('i18n_on_login')) {
+        i18n_on_login($conn, (int) $user['id']);
+    }
     if ($user['role'] === 'staff' && function_exists('staff_apply_session_lifecycle')) {
         staff_apply_session_lifecycle($user);
     }

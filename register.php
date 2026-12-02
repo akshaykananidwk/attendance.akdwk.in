@@ -32,48 +32,25 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register']))
     } else {
         $name = trim(preg_replace('/\s+/u', ' ', (string) ($P['name'] ?? '')));
         $phone = preg_replace('/\D/', '', (string) ($P['phone'] ?? ''));
-        $alt = preg_replace('/\D/', '', (string) ($P['alt_phone'] ?? ''));
         $gender = (string) ($P['gender'] ?? '');
-        $dob = (string) ($P['dob'] ?? '');
-        $email = trim((string) ($P['email'] ?? ''));
-        $address = trim((string) ($P['address'] ?? ''));
-        $city = trim((string) ($P['city'] ?? ''));
-        $qual = trim((string) ($P['qualification'] ?? ''));
-        $exp = trim((string) ($P['experience'] ?? ''));
         $branch = (int) ($P['branch_id'] ?? ($branches[0]['id'] ?? 0));
         $join = (string) ($P['expected_join'] ?? '');
         $sStart = (string) ($P['shift_start'] ?? '');
         $sEnd = (string) ($P['shift_end'] ?? '');
         $bike = !empty($P['has_bike']) ? 1 : 0;
-        $emName = trim((string) ($P['emergency_name'] ?? ''));
-        $emPhone = preg_replace('/\D/', '', (string) ($P['emergency_phone'] ?? ''));
-        $bHolder = trim((string) ($P['bank_holder'] ?? ''));
-        $bName = trim((string) ($P['bank_name'] ?? ''));
-        $bAcc = preg_replace('/\D/', '', (string) ($P['bank_account'] ?? ''));
-        $bIfsc = strtoupper(trim((string) ($P['bank_ifsc'] ?? '')));
         $pass = (string) ($P['password'] ?? '');
-
-        $age = v_date($dob) ? (int) date_diff(date_create($dob), date_create('today'))->y : -1;
         $checks = [
             'Write your full name (2–100 letters).' => mb_strlen($name) >= 2 && mb_strlen($name) <= 100 && !preg_match('/[<>{}]/', $name),
             'WhatsApp number must be 10–15 digits.' => preg_match('/^\d{10,15}$/', $phone) === 1,
-            'Alternate number must be 10–15 digits.' => $alt === '' || preg_match('/^\d{10,15}$/', $alt) === 1,
             'Choose gender.' => in_array($gender, ['male', 'female', 'other'], true),
-            'Date of birth is not valid (age must be 14–80).' => $age >= 14 && $age <= 80,
-            'Email is not valid.' => $email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
-            'Write your full address.' => mb_strlen($address) >= 5 && mb_strlen($address) <= 300,
-            'Write your city / village.' => mb_strlen($city) >= 2 && mb_strlen($city) <= 80,
             'Choose a branch.' => !$branches || in_array($branch, array_map('intval', array_column($branches, 'id')), true),
             'Joining date is not valid.' => v_date($join) && $join >= date('Y-m-d', strtotime('-30 days')) && $join <= date('Y-m-d', strtotime('+180 days')),
             'Choose your work start time.' => v_time($sStart, false),
             'Work end time is not valid.' => v_time($sEnd),
-            'Emergency contact name and number (10–15 digits) are needed.' => mb_strlen($emName) >= 2 && preg_match('/^\d{10,15}$/', $emPhone) === 1,
-            'Bank account number must be 9–18 digits.' => $bAcc === '' || preg_match('/^\d{9,18}$/', $bAcc) === 1,
-            'IFSC code looks wrong (example: SBIN0001234).' => $bAcc === '' || preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', $bIfsc) === 1,
             'Password: at least 8 characters with letters and numbers.' => validate_password_complexity($pass),
             'The two passwords do not match.' => $pass === (string) ($P['password2'] ?? ''),
+            'Please read and accept the Office Rules.' => !empty($P['agree_rules']),
             'Please accept the Privacy Policy and Terms.' => !empty($P['agree']),
-            'Text is too long.' => mb_strlen($qual) <= 120 && mb_strlen($exp) <= 300 && mb_strlen($bHolder) <= 100 && mb_strlen($bName) <= 100,
         ];
         foreach ($checks as $msg => $ok) {
             if (!$ok) {
@@ -111,22 +88,18 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register']))
                 }
                 $now = date('Y-m-d H:i:s');
                 $due = date('Y-m-d H:i:s', time() + STAFF_DOCS_HOURS * 3600);
-                $accEnc = $bAcc !== '' ? app_encrypt($bAcc) : null;
-                $last4 = $bAcc !== '' ? substr($bAcc, -4) : null;
-                $bIfscV = $bAcc !== '' ? $bIfsc : null;
-                $n = static fn (string $v) => $v === '' ? null : $v;
-                $altV = $n($alt);
-                $emailV = $n($email);
-                $qualV = $n($qual);
-                $expV = $n($exp);
-                $bHolderV = $n($bHolder);
-                $bNameV = $n($bName);
-                $st = $conn->prepare("INSERT INTO staff_profiles (user_id, company_id, source, reg_status, registered_at, docs_required, docs_due_at, gender, dob, email, alt_phone, address, city,
-                        qualification, experience, preferred_branch_id, expected_join, has_bike, emergency_name, emergency_phone, bank_holder, bank_name, bank_ifsc, bank_account_enc, bank_account_last4)
-                    VALUES (?, ?, 'self', 'pending', ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $st->bind_param('iissssssssssisisssssss', $uid, $cid, $now, $due, $gender, $dob, $emailV, $altV, $address, $city, $qualV, $expV, $bId, $join, $bike, $emName, $emPhone, $bHolderV, $bNameV, $bIfscV, $accEnc, $last4);
+                $st = $conn->prepare("INSERT INTO staff_profiles (user_id, company_id, source, reg_status, registered_at, docs_required, docs_due_at, gender, preferred_branch_id, expected_join, has_bike)
+                    VALUES (?, ?, 'self', 'pending', ?, 1, ?, ?, ?, ?, ?)");
+                $st->bind_param('iisssisi', $uid, $cid, $now, $due, $gender, $bId, $join, $bike);
                 $st->execute();
                 $st->close();
+                if (db_column_exists($conn, 'users', 'lang')) {
+                    $lng = i18n_lang();
+                    $st = $conn->prepare('UPDATE users SET lang = ? WHERE id = ?');
+                    $st->bind_param('si', $lng, $uid);
+                    $st->execute();
+                    $st->close();
+                }
                 $conn->commit();
             } catch (Throwable $ex) {
                 $conn->rollback();
@@ -135,20 +108,12 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register']))
                 $uid = 0;
             }
             if (!$errors && $uid) {
-                $docErr = [];
-                foreach (array_keys(staff_doc_types()) as $t) {
-                    if (!empty($_FILES['doc_' . $t]['name'])) {
-                        $err = staff_doc_save($conn, $uid, $cid, $t, $_FILES['doc_' . $t]);
-                        if ($err !== '') {
-                            $docErr[] = staff_doc_types()[$t][0] . ': ' . $err;
-                        }
-                    }
-                }
+                office_rules_accept($conn, $uid, $cid); // ticked "I have read the Office Rules"
                 write_audit_log($conn, 'registration.submit', "user={$uid} branch={$branch}", 'user', (string) $uid);
                 $adm = $conn->query('SELECT admin_mobile FROM settings LIMIT 1');
                 $admMobile = $adm ? (string) ($adm->fetch_row()[0] ?? '') : '';
                 if ($admMobile !== '' && function_exists('sendWhatsAppAsync')) {
-                    sendWhatsAppAsync($admMobile, "🆕 New staff registration\n{$name} ({$phone})\nCity: {$city}\nPlease review in Admin → New Registrations.");
+                    sendWhatsAppAsync($admMobile, "🆕 New staff registration\n{$name} ({$phone})\nPlease review in Admin → New Registrations.");
                 }
                 // log the applicant in so they can upload documents and see the status
                 session_regenerate_on_login();
@@ -157,7 +122,6 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register']))
                 $_SESSION['role'] = 'applicant';
                 $_SESSION['company_id'] = $cid;
                 $_SESSION['branch_id'] = $bId;
-                $_SESSION['flash_docs'] = $docErr;
                 header('Location: staff_documents.php?new=1');
                 exit();
             }
@@ -184,11 +148,11 @@ $csrf = generate_csrf_token();
 <body class="reg-body">
 <header class="reg-top">
     <a href="login.php" class="reg-brand"><img src="assets/icons/icon-192.png" alt="" width="34" height="34"> <?php echo $e(app_brand()); ?></a>
-    <a href="login.php" class="btn btn-sm btn-light fw-bold">Login</a>
+    <?php echo i18n_picker('i18n-light'); ?>
 </header>
 <main class="reg-wrap" id="main">
     <h1 class="h3 fw-bold mb-1">New staff joining form</h1>
-    <p class="text-muted mb-3">નવા સ્ટાફ માટે ફોર્મ ભરો. Admin તમારું ફોર્મ જોઈને approve કરશે અને પગાર નક્કી કરશે.</p>
+    <p class="text-muted mb-3">Fill this short form. The admin will check it, approve it and set your salary.</p>
 
     <?php if (!$ready): ?>
         <div class="alert alert-warning">Registration is being set up. Please try later.</div>
@@ -197,25 +161,20 @@ $csrf = generate_csrf_token();
     <?php else: ?>
     <?php if ($errors): ?>
         <div class="alert alert-danger" role="alert"><b>Please correct:</b><ul class="mb-0"><?php foreach ($errors as $er): ?><li><?php echo $e($er); ?></li><?php endforeach; ?></ul>
-        <?php if (!empty($_FILES)): ?><div class="small mt-1">Files you selected must be chosen again (or upload them later after registering).</div><?php endif; ?></div>
+</div>
     <?php endif; ?>
 
-    <form method="post" enctype="multipart/form-data" class="needs-validation" novalidate id="regForm">
+    <form method="post" class="needs-validation" novalidate id="regForm">
         <input type="hidden" name="csrf_token" value="<?php echo $e($csrf); ?>">
         <input type="hidden" name="register" value="1">
         <?php echo honeypot_html('register'); ?>
 
         <section class="reg-card">
-            <h2 class="reg-h"><span>1</span> Personal details</h2>
+            <h2 class="reg-h"><span>1</span> About you</h2>
             <div class="row g-3">
                 <div class="col-12"><label class="form-label" for="name">Full name *</label><input class="form-control" id="name" name="name" required maxlength="100" value="<?php echo $val('name'); ?>" autocomplete="name"></div>
-                <div class="col-md-6"><label class="form-label" for="phone">WhatsApp number * <small class="text-muted">(you will log in with this)</small></label><input class="form-control" id="phone" name="phone" required inputmode="tel" pattern="[0-9 +]{10,18}" value="<?php echo $val('phone'); ?>" autocomplete="tel"></div>
-                <div class="col-md-6"><label class="form-label" for="alt_phone">Alternate number</label><input class="form-control" id="alt_phone" name="alt_phone" inputmode="tel" pattern="[0-9 +]{10,18}" value="<?php echo $val('alt_phone'); ?>"></div>
-                <div class="col-6 col-md-4"><label class="form-label" for="gender">Gender *</label><select class="form-select" id="gender" name="gender" required><option value="">Choose…</option><?php foreach (['male' => 'Male / પુરુષ', 'female' => 'Female / સ્ત્રી', 'other' => 'Other'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo ($P['gender'] ?? '') === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></div>
-                <div class="col-6 col-md-4"><label class="form-label" for="dob">Date of birth *</label><input type="date" class="form-control" id="dob" name="dob" required max="<?php echo date('Y-m-d', strtotime('-14 years')); ?>" value="<?php echo $val('dob'); ?>"></div>
-                <div class="col-md-4"><label class="form-label" for="email">Email</label><input type="email" class="form-control" id="email" name="email" maxlength="120" value="<?php echo $val('email'); ?>" autocomplete="email"></div>
-                <div class="col-md-8"><label class="form-label" for="address">Full address *</label><input class="form-control" id="address" name="address" required minlength="5" maxlength="300" value="<?php echo $val('address'); ?>" autocomplete="street-address"></div>
-                <div class="col-md-4"><label class="form-label" for="city">City / village *</label><input class="form-control" id="city" name="city" required maxlength="80" value="<?php echo $val('city'); ?>"></div>
+                <div class="col-md-7"><label class="form-label" for="phone">WhatsApp number *</label><input class="form-control" id="phone" name="phone" required inputmode="tel" pattern="[0-9 +]{10,18}" value="<?php echo $val('phone'); ?>" autocomplete="tel"><div class="form-text">You will log in with this number.</div></div>
+                <div class="col-md-5"><label class="form-label" for="gender">Gender *</label><select class="form-select" id="gender" name="gender" required><option value="">Choose…</option><?php foreach (['male' => 'Male', 'female' => 'Female', 'other' => 'Other'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo ($P['gender'] ?? '') === $k ? 'selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?></select></div>
             </div>
         </section>
 
@@ -228,47 +187,28 @@ $csrf = generate_csrf_token();
                 <div class="col-md-6"><label class="form-label" for="expected_join">Joining date *</label><input type="date" class="form-control" id="expected_join" name="expected_join" required min="<?php echo date('Y-m-d', strtotime('-30 days')); ?>" max="<?php echo date('Y-m-d', strtotime('+180 days')); ?>" value="<?php echo $val('expected_join', date('Y-m-d')); ?>"></div>
                 <div class="col-6 col-md-3"><label class="form-label" for="shift_start">Work start time *</label><input type="time" class="form-control" id="shift_start" name="shift_start" required value="<?php echo $val('shift_start', '09:30'); ?>"></div>
                 <div class="col-6 col-md-3"><label class="form-label" for="shift_end">Work end time</label><input type="time" class="form-control" id="shift_end" name="shift_end" value="<?php echo $val('shift_end', '18:30'); ?>"></div>
-                <div class="col-12 small text-muted mt-0">Choose the timing you can work. The admin will confirm it.</div>
-                <div class="col-md-6"><label class="form-label" for="qualification">Education</label><input class="form-control" id="qualification" name="qualification" maxlength="120" placeholder="e.g. 12th, B.Com, ITI" value="<?php echo $val('qualification'); ?>"></div>
-                <div class="col-md-6"><label class="form-label" for="experience">Work experience</label><input class="form-control" id="experience" name="experience" maxlength="300" placeholder="e.g. 2 years in mobile shop" value="<?php echo $val('experience'); ?>"></div>
+                <div class="col-12 small text-muted mt-1">Choose the timing you can work. The admin will confirm it.</div>
                 <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="has_bike" value="1" id="has_bike" <?php echo !empty($P['has_bike']) ? 'checked' : ''; ?>><label class="form-check-label" for="has_bike">🏍 I have my own bike / scooter for office work</label></div></div>
             </div>
         </section>
 
         <section class="reg-card">
-            <h2 class="reg-h"><span>3</span> Emergency contact &amp; bank</h2>
-            <div class="row g-3">
-                <div class="col-md-6"><label class="form-label" for="emergency_name">Emergency contact name *</label><input class="form-control" id="emergency_name" name="emergency_name" required maxlength="100" placeholder="Father / mother / spouse" value="<?php echo $val('emergency_name'); ?>"></div>
-                <div class="col-md-6"><label class="form-label" for="emergency_phone">Emergency contact number *</label><input class="form-control" id="emergency_phone" name="emergency_phone" required inputmode="tel" pattern="[0-9 +]{10,18}" value="<?php echo $val('emergency_phone'); ?>"></div>
-                <div class="col-md-6"><label class="form-label" for="bank_holder">Bank account holder name</label><input class="form-control" id="bank_holder" name="bank_holder" maxlength="100" value="<?php echo $val('bank_holder'); ?>"></div>
-                <div class="col-md-6"><label class="form-label" for="bank_name">Bank name</label><input class="form-control" id="bank_name" name="bank_name" maxlength="100" value="<?php echo $val('bank_name'); ?>"></div>
-                <div class="col-md-6"><label class="form-label" for="bank_account">Account number</label><input class="form-control" id="bank_account" name="bank_account" inputmode="numeric" pattern="[0-9 ]{9,22}" autocomplete="off" value="<?php echo $val('bank_account'); ?>"></div>
-                <div class="col-md-6"><label class="form-label" for="bank_ifsc">IFSC code</label><input class="form-control text-uppercase" id="bank_ifsc" name="bank_ifsc" maxlength="11" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" placeholder="SBIN0001234" value="<?php echo $val('bank_ifsc'); ?>"></div>
-                <div class="col-12 small text-muted mt-1"><i class="bi bi-lock"></i> The account number is stored encrypted and only the admin can see it.</div>
-            </div>
-        </section>
-
-        <section class="reg-card">
-            <h2 class="reg-h"><span>4</span> Documents</h2>
-            <div class="alert alert-warning small py-2"><i class="bi bi-clock-history"></i> You can upload now or later, but <b>all documents must be uploaded within <?php echo STAFF_DOCS_HOURS; ?> hours</b>. After that your staff app will open only the document page until they are uploaded.</div>
-            <div class="row g-3">
-                <?php foreach (staff_doc_types() as $t => [$label, $hint, $docOk]): ?>
-                <div class="col-md-6"><label class="form-label" for="doc_<?php echo $t; ?>"><?php echo $e($label); ?></label>
-                    <input type="file" class="form-control" id="doc_<?php echo $t; ?>" name="doc_<?php echo $t; ?>" accept="<?php echo $t === 'resume' ? 'image/*,.pdf,.doc,.docx' : ($docOk ? 'image/*,.pdf' : 'image/*'); ?>" <?php echo $t === 'photo' ? 'capture="user"' : ''; ?>>
-                    <div class="form-text"><?php echo $e($hint); ?> · max 10 MB</div></div>
-                <?php endforeach; ?>
-            </div>
-        </section>
-
-        <section class="reg-card">
-            <h2 class="reg-h"><span>5</span> Login password</h2>
+            <h2 class="reg-h"><span>3</span> Password &amp; office rules</h2>
             <div class="row g-3">
                 <div class="col-md-6"><label class="form-label" for="password">Password *</label><input type="password" class="form-control" id="password" name="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters, letters + numbers"></div>
                 <div class="col-md-6"><label class="form-label" for="password2">Type password again *</label><input type="password" class="form-control" id="password2" name="password2" required minlength="8" autocomplete="new-password"></div>
-                <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="agree" value="1" id="agree" required><label class="form-check-label" for="agree">I agree to the <a href="privacy.php" target="_blank">Privacy Policy</a> and <a href="terms.php" target="_blank">Terms</a>, and the details I give are true. *</label></div></div>
+                <div class="col-12"><div class="reg-rules">
+                    <div class="fw-bold mb-1">📌 <?php echo te('Office Rules & Policy'); ?></div>
+                    <ol class="small mb-2 ps-3"><?php foreach (array_slice(office_rules_for($conn), 0, 3) as $r): ?><li><?php echo $e($r); ?></li><?php endforeach; ?></ol>
+                    <a href="office_rules.php" target="_blank" rel="noopener" class="fw-bold"><i class="bi bi-journal-check"></i> <?php echo te('Read all {n} rules', ['n' => count(office_rules_for($conn))]); ?></a>
+                    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="agree_rules" value="1" id="agree_rules" required <?php echo !empty($P['agree_rules']) ? 'checked' : ''; ?>><label class="form-check-label fw-semibold" for="agree_rules">I have read the Office Rules and I agree to follow them. *</label></div>
+                </div></div>
+                <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="agree" value="1" id="agree" required <?php echo !empty($P['agree']) ? 'checked' : ''; ?>><label class="form-check-label" for="agree">I agree to the <a href="privacy.php" target="_blank">Privacy Policy</a> and <a href="terms.php" target="_blank">Terms</a>. *</label></div></div>
                 <div class="col-12"><?php echo spam_check_html($conn, 'register', ''); ?></div>
             </div>
         </section>
+
+        <div class="alert alert-info small"><i class="bi bi-info-circle"></i> After you register you will fill your address, emergency contact, bank details and upload documents (photo, Aadhaar, bank, resume) in <b>My profile</b> — within <?php echo STAFF_DOCS_HOURS; ?> hours.</div>
 
         <button type="submit" class="btn btn-success btn-lg w-100 fw-bold py-3 mb-2" id="regBtn"><i class="bi bi-send-check"></i> Submit for approval</button>
         <p class="text-center small text-muted">Already registered? <a href="login.php">Log in</a></p>

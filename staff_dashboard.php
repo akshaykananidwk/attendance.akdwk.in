@@ -133,8 +133,8 @@ $csrf_token = generate_csrf_token();
             $netCls = $net_payable < 0 ? 'red' : 'green';
             ?>
             <?php echo ui_hero(
-                'Welcome, ' . ui_e($user_data['name']) . ' 👋',
-                $isAuto ? 'Your attendance is marked automatically every working day.' : "Here's your attendance and salary summary.",
+                te('Welcome, {name} 👋', ['name' => $user_data['name']]),
+                $isAuto ? t('Your attendance is marked automatically every working day.') : t("Here's your attendance and salary summary."),
                 '',
                 'temple',
                 '<button onclick="window.print()" class="btn btn-danger fw-bold d-print-none"><i class="bi bi-file-earmark-pdf-fill"></i> Download Report</button>'
@@ -148,11 +148,21 @@ $csrf_token = generate_csrf_token();
             <div class="late-banner mb-3" role="alert">
                 <div class="late-ico">⏰</div>
                 <div>
-                    <div class="late-big">આજે તમે <b><?php echo $todayLate; ?> મિનિટ</b> લેટ આવ્યા છો</div>
-                    <div class="late-en">You are <?php echo $todayLate; ?> minutes late today</div>
-                    <div class="late-small">Shift: <b><?php echo $lateShift; ?></b> · Your punch-in: <b><?php echo $tf($today_att['punch_in']); ?></b><br>કાલથી સમયસર આવજો — Please come on time from tomorrow 🙏</div>
+                    <div class="late-big"><?php echo te('You are {n} minutes late today', ['n' => $todayLate]); ?></div>
+                    <?php if (i18n_lang() !== 'en'): ?><div class="late-en">You are <?php echo $todayLate; ?> minutes late today</div><?php endif; ?>
+                    <div class="late-small"><?php echo te('Shift'); ?>: <b><?php echo $lateShift; ?></b> · <?php echo te('Your punch-in'); ?>: <b><?php echo $tf($today_att['punch_in']); ?></b><br><?php echo te('Please come on time from tomorrow 🙏'); ?></div>
                 </div>
             </div>
+            <?php endif; ?>
+            <?php if (function_exists('office_rules_ready') && office_rules_ready($conn) && !office_rules_accepted_at($conn, $user_id)): $dashRules = office_rules_for($conn); ?>
+            <div class="ui-panel mb-3 d-print-none border border-2 border-primary">
+                <div class="fw-bold fs-5 mb-1">📌 <?php echo te('Office Rules & Policy'); ?></div>
+                <div class="small text-muted mb-2"><?php echo te('Please read the office rules and accept them.'); ?></div>
+                <ol class="small mb-2 ps-3"><?php foreach (array_slice($dashRules, 0, 3) as $r): ?><li><?php echo htmlspecialchars($r); ?></li><?php endforeach; ?></ol>
+                <a href="office_rules.php?back=staff_dashboard.php" class="btn btn-primary fw-bold"><i class="bi bi-journal-check"></i> <?php echo te('Read all {n} rules & accept', ['n' => count($dashRules)]); ?></a>
+            </div>
+            <?php elseif (!empty($_GET['rules_ok'])): ?>
+            <div class="alert alert-success fw-semibold mb-3">✅ <?php echo te('Thank you! You accepted the office rules.'); ?></div>
             <?php endif; ?>
             <?php if (!staff_is_readonly_session()): ?>
             <div class="ui-panel mb-3 d-print-none">

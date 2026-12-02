@@ -123,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $csrf_token = generate_csrf_token();
 ?>
 <!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -149,6 +149,7 @@ $csrf_token = generate_csrf_token();
 </head>
 <body>
 <div class="login-page">
+    <div class="lg-lang"><?php echo i18n_picker('i18n-light'); ?></div>
     <main class="login-main" aria-labelledby="fpTitle">
         <header class="lg-brand">
             <h1 class="lg-title">Krishna <span>Attendance</span></h1>

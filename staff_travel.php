@@ -68,7 +68,7 @@ $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
                     <select id="trLang" class="form-select form-select-sm w-auto" aria-label="Speech language">
-                        <option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिंदी</option><option value="en-IN">English</option>
+                        <?php foreach (['gu-IN' => 'ગુજરાતી', 'hi-IN' => 'हिंदी', 'en-IN' => 'English'] as $sl => $sn): ?><option value="<?php echo $sl; ?>" <?php echo i18n_speech_lang() === $sl ? 'selected' : ''; ?>><?php echo $sn; ?></option><?php endforeach; ?>
                     </select>
                     <span class="small text-muted" id="trMicMsg"></span>
                 </div>
@@ -138,7 +138,7 @@ $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                             <span class="badge <?php echo $badge[0]; ?>"><?php echo $e($badge[1]); ?></span>
                             <?php if ($t['auto_closed']): ?><span class="badge bg-warning text-dark">Auto-ended</span><?php endif; ?>
                         </div>
-                        <?php if ($t['admin_note']): ?><div class="small mt-1"><i class="bi bi-chat-left-text"></i> Admin: <?php echo $e($t['admin_note']); ?></div><?php endif; ?>
+                        <?php if ($t['admin_note']): ?><div class="small mt-1"><i class="bi bi-chat-left-text"></i> <?php echo te('Admin:'); ?> <?php echo $e($t['admin_note']); ?></div><?php endif; ?>
                     </div>
                     <?php endforeach; ?>
                 </div>

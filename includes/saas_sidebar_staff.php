@@ -22,7 +22,8 @@ if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !e
         <a href="staff_leave.php" class="<?php echo $saas_cur === 'staff_leave.php' ? 'active' : ''; ?>"><i class="bi bi-calendar-event"></i> Request Leave</a>
         <?php if ($saas_bike || $saas_cur === 'staff_travel.php'): ?><a href="staff_travel.php" class="<?php echo $saas_cur === 'staff_travel.php' ? 'active' : ''; ?>"><i class="bi bi-bicycle"></i> Bike Trips</a><?php endif; ?>
         <a href="staff_tasks_history.php" class="<?php echo $saas_cur === 'staff_tasks_history.php' ? 'active' : ''; ?>"><i class="bi bi-clock-history"></i> Work History</a>
-        <?php if (($saas_docs['required'] ?? false) || $saas_cur === 'staff_documents.php'): ?><a href="staff_documents.php" class="<?php echo $saas_cur === 'staff_documents.php' ? 'active' : ''; ?>"><i class="bi bi-folder2-open"></i> My Documents<?php if (!empty($saas_docs['missing'])): ?> <span class="badge rounded-pill bg-danger"><?php echo count($saas_docs['missing']); ?></span><?php endif; ?></a><?php endif; ?>
+        <?php if (($saas_docs['required'] ?? false) || $saas_cur === 'staff_documents.php'): ?><a href="staff_documents.php" class="<?php echo $saas_cur === 'staff_documents.php' ? 'active' : ''; ?>"><i class="bi bi-person-vcard"></i> My Profile<?php if (!empty($saas_docs['pending'])): ?> <span class="badge rounded-pill bg-danger"><?php echo (int) $saas_docs['pending']; ?></span><?php endif; ?></a><?php endif; ?>
+        <a href="office_rules.php" class="<?php echo $saas_cur === 'office_rules.php' ? 'active' : ''; ?>"><i class="bi bi-journal-check"></i> Office Rules<?php if (function_exists('office_rules_ready') && office_rules_ready($conn) && !office_rules_accepted_at($conn, (int) $_SESSION['user_id'])): ?> <span class="badge rounded-pill bg-danger">!</span><?php endif; ?></a>
         <details class="saas-more" <?php echo $saas_cur === 'staff_resignation.php' ? 'open' : ''; ?>>
             <summary class="saas-nav-section-label">More <i class="bi bi-chevron-down"></i></summary>
             <a href="staff_resignation.php" class="<?php echo $saas_cur === 'staff_resignation.php' ? 'active' : ''; ?>"><i class="bi bi-door-open"></i> Resignation</a>
@@ -38,9 +39,9 @@ if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !e
     <?php endforeach; ?>
     <a href="#" onclick="toggleSidebar();return false;"><i class="bi bi-grid"></i><span>More</span></a>
 </nav>
-<?php if (!empty($saas_docs['missing']) && $saas_cur !== 'staff_documents.php'): ?>
+<?php if (!empty($saas_docs['pending']) && $saas_cur !== 'staff_documents.php'): ?>
 <template id="uiDocsTpl"><a href="staff_documents.php" class="alert alert-warning d-flex align-items-center gap-2 fw-semibold text-decoration-none mb-3 d-print-none" role="alert">
-    <i class="bi bi-exclamation-triangle-fill fs-5"></i><span><?php echo count($saas_docs['missing']); ?> document(s) pending — upload within <b><?php echo (int) $saas_docs['hours_left']; ?> hours</b> or your panel will be locked.</span><span class="ms-auto btn btn-sm btn-warning fw-bold">Upload</span></a></template>
+    <i class="bi bi-exclamation-triangle-fill fs-5"></i><span><?php echo te('You have {d} document(s) and {p} detail(s) pending.', ['d' => count($saas_docs['missing']), 'p' => count($saas_docs['missing_details'])]); ?> <?php echo te('Finish within {h} hours or your panel will be locked.', ['h' => (int) $saas_docs['hours_left']]); ?></span><span class="ms-auto btn btn-sm btn-warning fw-bold"><?php echo te('Complete now'); ?></span></a></template>
 <?php endif; ?>
 <template id="uiTopbarTpl">
     <div class="ui-topbar d-print-none">
@@ -48,6 +49,7 @@ if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !e
         <div class="fw-bold ui-hide-sm" style="color:var(--ui-muted)"><i class="bi bi-calendar3 me-1"></i><?php echo date('l, d M Y'); ?></div>
         <div class="ui-top-actions">
             <a class="ui-icon-btn" href="staff_tasks.php" title="My tasks"><i class="bi bi-list-check"></i></a>
+            <?php echo function_exists('i18n_topbar_menu') ? i18n_topbar_menu() : ''; ?>
             <button class="ui-icon-btn" type="button" id="uiThemeBtn" title="Light / dark mode"><i class="bi bi-sun"></i></button>
             <div class="dropdown">
                 <a class="ui-profile" data-bs-toggle="dropdown" href="#" role="button">

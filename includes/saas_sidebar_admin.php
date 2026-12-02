@@ -50,6 +50,7 @@ if ($saas_is_auditor) {
             ['admin_tasks.php', 'bi-list-check', 'Tasks'],
             ['admin_announcements.php', 'bi-megaphone', 'Announcements'],
             ['admin_clients.php', 'bi-person-vcard', 'Client History'],
+            ['admin_office_rules.php', 'bi-journal-check', 'Office Rules'],
         ],
         'More' => [
             ['admin_payroll_rules.php', 'bi-calculator', 'Payroll Rules &amp; Check'],
@@ -162,6 +163,7 @@ $saas_role_label = ['admin' => 'Super Admin', 'manager' => 'Manager', 'hr' => 'H
                 </div>
             </div>
             <a class="ui-icon-btn ui-hide-sm" href="admin_payroll_rules.php" title="Help: how salary is calculated"><i class="bi bi-question-circle"></i></a>
+            <?php echo function_exists('i18n_topbar_menu') ? i18n_topbar_menu() : ''; ?>
             <button class="ui-icon-btn" type="button" id="uiThemeBtn" title="Light / dark mode"><i class="bi bi-sun"></i></button>
             <div class="dropdown">
                 <a class="ui-profile" data-bs-toggle="dropdown" href="#" role="button">
