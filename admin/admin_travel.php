@@ -105,7 +105,7 @@ if ($ready) {
         if ($detail && (int) $detail['company_id'] === $company_id) {
             $u = travel_user($conn, (int) $detail['user_id']);
             $detail['name'] = $u['name'] ?? '';
-            $detail['route'] = travel_route($conn, $tripId);
+            $detail['route'] = travel_route_points($conn, $tripId);
         } else {
             $detail = null;
         }
@@ -118,7 +118,7 @@ $livePins = [];
 foreach ($live as $l) {
     if ($l['last_point']) {
         [$la, $ln, $at] = explode(',', $l['last_point'], 3);
-        $livePins[] = ['lat' => (float) $la, 'lng' => (float) $ln, 'name' => $l['name'], 'to' => $l['destination'], 'km' => round((float) $l['gps_km'], 2), 'seen' => date('h:i A', strtotime($at)), 'url' => $q(['trip' => (int) $l['id']])];
+        $livePins[] = ['id' => (int) $l['id'], 'lat' => (float) $la, 'lng' => (float) $ln, 'name' => $l['name'], 'to' => $l['destination'], 'km' => round((float) $l['gps_km'], 2), 'ts' => strtotime($at), 'url' => $q(['trip' => (int) $l['id']])];
     }
 }
 $statusBadge = static fn (string $s) => ['active' => '<span class="badge bg-success">Running</span>', 'completed' => '<span class="badge bg-primary">Done</span>', 'rejected' => '<span class="badge bg-danger">Rejected</span>'][$s] ?? '<span class="badge bg-secondary">' . htmlspecialchars($s) . '</span>';
@@ -170,14 +170,28 @@ $statusBadge = static fn (string $s) => ['active' => '<span class="badge bg-succ
                     </div>
                     <div class="text-end"><?php echo $statusBadge($detail['status']); ?><?php if ($detail['auto_closed']): ?> <span class="badge bg-warning text-dark">Auto-ended</span><?php endif; ?></div>
                 </div>
-                <div id="trAdminMap" class="tr-map tr-map-lg mb-3" role="img" aria-label="Route map"></div>
+                <?php if ($detail['status'] === 'active'): ?>
+                <div class="tr-livebar mb-2" id="trLiveBar"><span class="tr-dot"></span> <b>Live</b> · <span id="trSeen">waiting for GPS…</span>
+                    <label class="ms-auto small"><input type="checkbox" id="trFollow" checked> Follow on map</label></div>
+                <?php endif; ?>
+                <div id="trAdminMap" class="tr-map tr-map-lg mb-2" role="img" aria-label="Route map"></div>
+                <div class="tr-replay mb-3" id="trReplay">
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" id="trPlay"><i class="bi bi-play-fill"></i> Play route</button>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Replay speed">
+                        <button type="button" class="btn btn-outline-primary" data-speed="1">1×</button>
+                        <button type="button" class="btn btn-outline-primary active" data-speed="5">5×</button>
+                        <button type="button" class="btn btn-outline-primary" data-speed="20">20×</button>
+                    </div>
+                    <input type="range" class="form-range flex-fill" id="trSeek" min="0" max="1000" value="1000" aria-label="Replay position">
+                    <span class="small fw-semibold text-nowrap" id="trClock">—</span>
+                </div>
                 <div class="row g-2 text-center mb-3">
-                    <div class="col-6 col-md-3"><div class="tr-stat"><div class="tr-num"><?php echo number_format((float) $detail['gps_km'], 2); ?></div><div class="tr-lbl">GPS km</div></div></div>
+                    <div class="col-6 col-md-3"><div class="tr-stat"><div class="tr-num" id="trKmLive"><?php echo number_format((float) $detail['gps_km'], 2); ?></div><div class="tr-lbl">GPS km</div></div></div>
                     <div class="col-6 col-md-3"><div class="tr-stat"><div class="tr-num"><?php
                         $odo = ($detail['odometer_start'] !== null && $detail['odometer_end'] !== null) ? (int) $detail['odometer_end'] - (int) $detail['odometer_start'] : null;
                         echo $odo === null ? '—' : $e($odo); ?></div><div class="tr-lbl">meter km</div></div></div>
                     <div class="col-6 col-md-3"><div class="tr-stat"><div class="tr-num"><?php echo number_format((float) $detail['final_km'], 2); ?></div><div class="tr-lbl">paid km × ₹<?php echo $e(number_format((float) $detail['rate_per_km'], 2)); ?></div></div></div>
-                    <div class="col-6 col-md-3"><div class="tr-stat tr-money"><div class="tr-num">₹<?php echo number_format((float) $detail['amount'], 2); ?></div><div class="tr-lbl">amount</div></div></div>
+                    <div class="col-6 col-md-3"><div class="tr-stat tr-money"><div class="tr-num" id="trAmtLive">₹<?php echo number_format((float) ($detail['status'] === 'active' ? $detail['gps_km'] * $detail['rate_per_km'] : $detail['amount']), 2); ?></div><div class="tr-lbl"><?php echo $detail['status'] === 'active' ? 'so far' : 'amount'; ?></div></div></div>
                 </div>
                 <?php if ($odo !== null && $detail['gps_km'] > 0 && abs($odo - (float) $detail['gps_km']) > max(2, 0.2 * $odo)): ?>
                     <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle"></i> Meter reading (<?php echo $e($odo); ?> km) and GPS (<?php echo number_format((float) $detail['gps_km'], 1); ?> km) differ a lot — please check. GPS can miss distance if the phone screen was locked.</div>
@@ -214,11 +228,11 @@ $statusBadge = static fn (string $s) => ['active' => '<span class="badge bg-succ
                 <?php if (!$live): ?>
                     <div class="text-muted">Nobody is on a bike trip right now.</div>
                 <?php else: ?>
-                    <?php if ($livePins): ?><div id="trLiveMap" class="tr-map mb-3" role="img" aria-label="Live map of staff on trips"></div><?php endif; ?>
+                    <div id="trLiveMap" class="tr-map mb-3" role="img" aria-label="Live map of staff on trips"></div>
                     <div class="list-group list-group-flush">
                     <?php foreach ($live as $l): ?>
                         <a class="list-group-item list-group-item-action px-0" href="<?php echo $e($q(['trip' => (int) $l['id']])); ?>">
-                            <div class="d-flex justify-content-between"><b><?php echo $e($l['name']); ?></b><span class="fw-bold"><?php echo number_format((float) $l['gps_km'], 2); ?> km</span></div>
+                            <div class="d-flex justify-content-between"><b><?php echo $e($l['name']); ?></b><span class="fw-bold"><span data-live-km="<?php echo (int) $l['id']; ?>"><?php echo number_format((float) $l['gps_km'], 2); ?></span> km</span></div>
                             <div class="small text-muted">→ <?php echo $e($l['destination']); ?> · since <?php echo $e(date('h:i A', strtotime($l['started_at']))); ?><?php echo $l['last_point'] ? ' · last GPS ' . $e(date('h:i A', strtotime(explode(',', $l['last_point'], 3)[2]))) : ' · no GPS yet'; ?></div>
                         </a>
                     <?php endforeach; ?>
@@ -291,35 +305,21 @@ $statusBadge = static fn (string $s) => ['active' => '<span class="badge bg-succ
     </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<?php if ($ready && ($detail || $livePins)): ?>
+<?php if ($ready): ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-(function () {
-    function tiles(m) { L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(m); }
-    function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
-    var route = <?php echo json_encode($detail['route'] ?? []); ?>, el = document.getElementById('trAdminMap');
-    if (el) {
-        var m = L.map(el); tiles(m);
-        if (route.length) {
-            var pl = L.polyline(route, { color: '#2563eb', weight: 5 }).addTo(m);
-            L.circleMarker(route[0], { radius: 8, color: '#16a34a', fillOpacity: 1 }).addTo(m).bindTooltip('Start', { permanent: true });
-            L.circleMarker(route[route.length - 1], { radius: 8, color: '#dc2626', fillOpacity: 1 }).addTo(m).bindTooltip(<?php echo json_encode(($detail['status'] ?? '') === 'active' ? 'Now' : 'End'); ?>, { permanent: true });
-            m.fitBounds(pl.getBounds(), { padding: [30, 30], maxZoom: 16 });
-        } else { m.setView([22.3, 70.8], 7); el.insertAdjacentHTML('afterend', '<div class="small text-muted mb-2">No GPS points were recorded for this trip.</div>'); }
-    }
-    var pins = <?php echo json_encode($livePins, JSON_UNESCAPED_UNICODE); ?>, lm = document.getElementById('trLiveMap');
-    if (lm && pins.length) {
-        var mm = L.map(lm); tiles(mm); var b = [];
-        pins.forEach(function (p) {
-            L.marker([p.lat, p.lng]).addTo(mm).bindPopup('<b>' + esc(p.name) + '</b><br>→ ' + esc(p.to) + '<br>' + p.km + ' km · seen ' + esc(p.seen) + '<br><a href="' + esc(p.url) + '">Open trip</a>');
-            b.push([p.lat, p.lng]);
-        });
-        mm.fitBounds(b, { padding: [40, 40], maxZoom: 15 });
-    }
-})();
+window.TRADMIN = <?php echo json_encode([
+    'api' => 'admin_travel_api.php',
+    'trip' => $detail ? ['id' => (int) $detail['id'], 'status' => $detail['status'], 'rate' => (float) $detail['rate_per_km'], 'name' => $detail['name']] : null,
+    'route' => $detail['route'] ?? [],
+    'pins' => $livePins,
+    'liveIds' => array_map(static fn ($l) => (int) $l['id'], $live),
+    'overview' => !$detail,
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
 </script>
+<script src="../assets/js/travel-admin.js?v=<?php echo app_asset_version('assets/js/travel-admin.js'); ?>"></script>
 <?php endif; ?>
-<?php if ($live && !$detail): ?><script>setTimeout(function () { if (document.visibilityState === 'visible') location.reload(); }, 60000);</script><?php endif; ?>
+
 <?php require_once __DIR__ . '/../includes/saas_sidebar_toggle.php'; ?>
 </body>
 </html>

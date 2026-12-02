@@ -260,7 +260,7 @@ function i18n_start_buffer(): void
         return;
     }
     $skip = ['captcha.php', 'doc_file.php', 'download_backup.php', 'backup.php', 'backup_processor.php', 'db_exporter.php', 'admin_exports.php',
-        'admin_backup.php', 'db_backup.php', 'admin_updates_api.php', 'travel_api.php', 'get_clients.php', 'sitemap.php', 'robots.php', 'manifest.php', 'health.php', 'webhook.php', 'lang.php'];
+        'admin_backup.php', 'db_backup.php', 'admin_updates_api.php', 'admin_travel_api.php', 'travel_api.php', 'get_clients.php', 'sitemap.php', 'robots.php', 'manifest.php', 'health.php', 'webhook.php', 'lang.php'];
     if (in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), $skip, true)) {
         return;
     }

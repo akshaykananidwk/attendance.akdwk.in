@@ -346,6 +346,33 @@ function travel_route(mysqli $conn, int $tripId): array
     return $pts;
 }
 
+/**
+ * Route with time for live map + replay: [[lat, lng, unix_ts, point_id], ...] (accurate fixes only).
+ * $afterId > 0 returns only points newer than that id (live polling).
+ */
+function travel_route_points(mysqli $conn, int $tripId, int $afterId = 0): array
+{
+    $st = $conn->prepare('SELECT lat, lng, accuracy, UNIX_TIMESTAMP(recorded_at), id FROM travel_points WHERE trip_id = ? AND id > ? ORDER BY recorded_at, id');
+    $st->bind_param('ii', $tripId, $afterId);
+    $st->execute();
+    $res = $st->get_result();
+    $pts = [];
+    while ($r = $res->fetch_row()) {
+        if ($r[2] === null || (int) $r[2] <= TRAVEL_MAX_ACCURACY_M) {
+            $pts[] = [(float) $r[0], (float) $r[1], (int) $r[3], (int) $r[4]];
+        }
+    }
+    $st->close();
+    $step = (int) ceil(count($pts) / 3000);
+    if ($step > 1) { // very long trips: thin for the browser, keep the last point
+        $last = end($pts);
+        $pts = array_values(array_filter($pts, static fn ($k) => $k % $step === 0, ARRAY_FILTER_USE_KEY));
+        $pts[] = $last;
+    }
+
+    return $pts;
+}
+
 function travel_duration_text(?string $from, ?string $to): string
 {
     if (!$from) {

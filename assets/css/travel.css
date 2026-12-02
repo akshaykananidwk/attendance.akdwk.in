@@ -14,3 +14,17 @@
 [data-bs-theme="dark"] .tr-num { color: var(--ui-text, #e5ecff); }
 [data-bs-theme="dark"] .tr-money .tr-num { color: #4ade80; }
 .leaflet-container { font: inherit; }
+/* admin live map: moving bike marker */
+.tr-bike { background: none; border: 0; }
+.tr-bike-body { position: absolute; inset: 6px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: #fff; border: 3px solid #2563eb; border-radius: 50%; box-shadow: 0 4px 14px rgba(15, 35, 95, .35); transition: transform .3s; }
+.tr-bike-pulse { position: absolute; inset: 0; border-radius: 50%; background: rgba(37, 99, 235, .25); opacity: 0; }
+.tr-bike.live .tr-bike-pulse { animation: trBikePulse 1.8s ease-out infinite; }
+.tr-bike.live .tr-bike-body { border-color: #16a34a; }
+@keyframes trBikePulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tr-bike.live .tr-bike-pulse { animation: none; } }
+.tr-livebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: #dcfce7; color: #14532d; font-size: .9rem; }
+[data-bs-theme="dark"] .tr-livebar { background: rgba(22, 163, 74, .18); color: #bbf7d0; }
+.tr-dot { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; animation: trPulse 1.4s infinite; }
+.tr-replay { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tr-replay .form-range { min-width: 160px; }
+.leaflet-tooltip { font-weight: 700; }
