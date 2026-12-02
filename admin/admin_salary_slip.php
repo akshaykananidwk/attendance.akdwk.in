@@ -56,6 +56,9 @@ if ($selected_user != '') {
         'gross' => $P['gross'],
         'penalty_days' => $P['penalty_days'],
         'penalty_amount' => $P['penalty_amount'],
+        'travel_trips' => $P['travel_trips'] ?? 0,
+        'travel_km' => $P['travel_km'] ?? 0,
+        'travel_amount' => $P['travel_amount'] ?? 0,
         'day_value' => $P['day_value'],
         'resignation_withhold' => $P['resignation_withhold'],
         'opening_balance' => $P['opening_balance'],
@@ -205,6 +208,16 @@ if ($selected_user != '') {
                             <td>Current Jama (Added)</td>
                             <td class="text-end text-success fw-bold">+ ₹<?=number_format($slip_data['month_jama'], 2)?></td>
                         </tr>
+                        <?php if ($slip_data['travel_amount'] > 0): ?>
+                        <tr>
+                            <td colspan="2" class="border-0 bg-transparent"></td>
+                            <td>
+                                Bike / Petrol allowance<br>
+                                <small class="text-muted"><?= (int) $slip_data['travel_trips'] ?> trip(s) · <?= number_format((float) $slip_data['travel_km'], 2) ?> km</small>
+                            </td>
+                            <td class="text-end text-success fw-bold">+ ₹<?=number_format($slip_data['travel_amount'], 2)?></td>
+                        </tr>
+                        <?php endif; ?>
                         <?php if ($slip_data['penalty_amount'] > 0): ?>
                         <tr>
                             <td colspan="2" class="border-0 bg-transparent"></td>

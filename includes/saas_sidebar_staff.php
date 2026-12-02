@@ -1,5 +1,10 @@
 <?php
 $saas_cur = basename($_SERVER['PHP_SELF'] ?? '');
+$saas_bike = false;
+if (isset($conn) && function_exists('travel_ready') && travel_ready($conn) && !empty($_SESSION['user_id'])) {
+    $saas_tu = travel_user($conn, (int) $_SESSION['user_id']);
+    $saas_bike = $saas_tu && (int) $saas_tu['travel_enabled'] === 1;
+}
 ?>
 <div class="col-md-2 sidebar" id="sidebar">
     <div class="saas-sidebar-brand">
@@ -11,6 +16,7 @@ $saas_cur = basename($_SERVER['PHP_SELF'] ?? '');
         <a href="staff_dashboard.php" class="<?php echo $saas_cur === 'staff_dashboard.php' ? 'active' : ''; ?>"><i class="bi bi-house-door-fill"></i> Dashboard</a>
         <a href="staff_tasks.php" class="<?php echo $saas_cur === 'staff_tasks.php' ? 'active' : ''; ?>"><i class="bi bi-list-check"></i> My Tasks</a>
         <a href="staff_leave.php" class="<?php echo $saas_cur === 'staff_leave.php' ? 'active' : ''; ?>"><i class="bi bi-calendar-event"></i> Request Leave</a>
+        <?php if ($saas_bike || $saas_cur === 'staff_travel.php'): ?><a href="staff_travel.php" class="<?php echo $saas_cur === 'staff_travel.php' ? 'active' : ''; ?>"><i class="bi bi-bicycle"></i> Bike Trips</a><?php endif; ?>
         <a href="staff_tasks_history.php" class="<?php echo $saas_cur === 'staff_tasks_history.php' ? 'active' : ''; ?>"><i class="bi bi-clock-history"></i> Work History</a>
         <details class="saas-more" <?php echo $saas_cur === 'staff_resignation.php' ? 'open' : ''; ?>>
             <summary class="saas-nav-section-label">More <i class="bi bi-chevron-down"></i></summary>
@@ -22,7 +28,7 @@ $saas_cur = basename($_SERVER['PHP_SELF'] ?? '');
 </div>
 <?php $saas_sname = (string) ($_SESSION['name'] ?? 'Staff'); ?>
 <nav class="ui-bottom-nav d-print-none" aria-label="Quick navigation">
-    <?php foreach ([['staff_dashboard.php', 'bi-house-door', 'Home'], ['staff_tasks.php', 'bi-list-check', 'Tasks'], ['staff_leave.php', 'bi-calendar-event', 'Leave'], ['staff_tasks_history.php', 'bi-clock-history', 'History']] as [$saas_h, $saas_i, $saas_l]): ?>
+    <?php foreach ([['staff_dashboard.php', 'bi-house-door', 'Home'], ['staff_tasks.php', 'bi-list-check', 'Tasks'], ['staff_leave.php', 'bi-calendar-event', 'Leave'], $saas_bike ? ['staff_travel.php', 'bi-bicycle', 'Bike'] : ['staff_tasks_history.php', 'bi-clock-history', 'History']] as [$saas_h, $saas_i, $saas_l]): ?>
         <a href="<?php echo $saas_h; ?>" class="<?php echo $saas_cur === $saas_h ? 'on' : ''; ?>"><i class="bi <?php echo $saas_i; ?>"></i><span><?php echo $saas_l; ?></span></a>
     <?php endforeach; ?>
     <a href="#" onclick="toggleSidebar();return false;"><i class="bi bi-grid"></i><span>More</span></a>

@@ -96,6 +96,7 @@ $csrf_token = generate_csrf_token();
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
     <link rel="stylesheet" href="assets/saas_theme.css?v=<?php echo app_asset_version(); ?>">
+    <link rel="stylesheet" href="assets/css/travel.css?v=<?php echo app_asset_version('assets/css/travel.css'); ?>">
     <?php echo app_pwa_head(); ?>
 </head>
 <body>
@@ -210,6 +211,25 @@ $csrf_token = generate_csrf_token();
             <div class="alert alert-light border mb-3 d-print-none text-center"><i class="bi bi-calendar3"></i> Use the month report below to view your past attendance and salary history.</div>
             <?php endif; ?>
 
+            <?php if (!empty($P['user']['travel_enabled']) && function_exists('travel_ready') && travel_ready($conn) && !staff_is_readonly_session()):
+                $dashTrip = travel_active_trip($conn, $user_id); ?>
+            <a href="staff_travel.php" class="text-decoration-none d-print-none">
+                <div class="ui-panel mb-3 d-flex align-items-center gap-3 py-3 <?php echo $dashTrip ? 'tr-live' : ''; ?>">
+                    <div class="fs-2"><?php echo $dashTrip ? '🏍' : '🛵'; ?></div>
+                    <div class="flex-fill">
+                        <?php if ($dashTrip): ?>
+                            <div class="fw-bold text-success">Bike trip running → <?php echo htmlspecialchars($dashTrip['destination']); ?></div>
+                            <div class="small text-muted"><?php echo number_format((float) $dashTrip['gps_km'], 2); ?> km so far · tap to open and End when you reach</div>
+                        <?php else: ?>
+                            <div class="fw-bold text-body">Going out on bike? Start a trip</div>
+                            <div class="small text-muted">km × ₹<?php echo number_format((float) $P['user']['travel_rate_per_km'], 2); ?> is added to your salary</div>
+                        <?php endif; ?>
+                    </div>
+                    <span class="btn <?php echo $dashTrip ? 'btn-success' : 'btn-primary'; ?> fw-bold"><?php echo $dashTrip ? 'Open' : 'Start'; ?></span>
+                </div>
+            </a>
+            <?php endif; ?>
+
             <div class="ui-stats">
                 <?php
                 echo ui_stat($P['days_present'] . ($P['paid_off_days'] ? ' + ' . $P['paid_off_days'] : ''), 'Days present' . ($P['paid_off_days'] ? ' + paid off' : ''), 'bi-calendar-check', 'green');
@@ -257,6 +277,10 @@ $csrf_token = generate_csrf_token();
                             <?php elseif ($penalty_days > 0): ?><?php echo (float) $penalty_days; ?> day(s)<br>−₹<?php echo number_format($penalty_amount, 2); ?>
                             <?php else: ?>₹0.00<?php endif; ?>
                         </div></div></div>
+                    <?php if (!empty($P['user']['travel_enabled']) || ($P['travel_amount'] ?? 0) > 0): ?>
+                    <div class="col-6 col-md"><a href="staff_travel.php" class="text-decoration-none"><div class="p-3 rounded-4 border h-100"><div class="small text-muted fw-semibold"><i class="bi bi-bicycle"></i> Bike / Petrol</div>
+                        <div class="fw-bold text-success">+₹<?php echo number_format((float) ($P['travel_amount'] ?? 0), 2); ?></div><div class="small text-muted"><?php echo number_format((float) ($P['travel_km'] ?? 0), 1); ?> km · <?php echo (int) ($P['travel_trips'] ?? 0); ?> trip(s)</div></div></a></div>
+                    <?php endif; ?>
                     <div class="col-12 col-md"><div class="p-3 rounded-4 h-100 ui-c-<?php echo $net_payable < 0 ? 'red' : 'green'; ?>"><div class="small fw-bold">Total net payable</div><div class="fs-3 fw-bold <?php echo $net_payable < 0 ? 'text-danger' : 'text-success'; ?>">₹<?php echo number_format($net_payable, 2); ?></div></div></div>
                 </div>
             </div>

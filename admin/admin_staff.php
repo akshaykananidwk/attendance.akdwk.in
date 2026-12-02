@@ -48,6 +48,14 @@ function staff_save_payroll_options(mysqli $conn, int $userId, int $companyId, s
         $st->execute();
         $st->close();
     }
+    if (db_column_exists($conn, 'users', 'travel_enabled')) {
+        $ten = !empty($_POST[$prefix . 'travel_enabled']) ? 1 : 0;
+        $trate = round(max(0, min(1000, (float) ($_POST[$prefix . 'travel_rate_per_km'] ?? 0))), 2);
+        $st = $conn->prepare('UPDATE users SET travel_enabled = ?, travel_rate_per_km = ? WHERE id = ? AND company_id = ?');
+        $st->bind_param('idii', $ten, $trate, $userId, $companyId);
+        $st->execute();
+        $st->close();
+    }
     write_audit_log($conn, 'staff.payroll_options', "staff_id={$userId} attendance_mode={$mode} weekly_off={$off} rate_increment={$inc} shift_end=" . ($_POST[$prefix . 'shift_end_time'] ?? ''), 'user', (string) $userId);
 }
 
@@ -453,7 +461,9 @@ while ($cr && ($c = $cr->fetch_assoc())) {
                                         data-staff-branch="<?php echo (int) $row['branch_id']; ?>"
                                         data-staff-mode="<?php echo htmlspecialchars((string) ($row['attendance_mode'] ?? 'self'), ENT_QUOTES, 'UTF-8'); ?>"
                                         data-staff-off="<?php echo htmlspecialchars((string) ($row['weekly_off'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
-                                        data-staff-inc="<?php echo htmlspecialchars((string) ($row['rate_increment'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?>">
+                                        data-staff-inc="<?php echo htmlspecialchars((string) ($row['rate_increment'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-staff-travel="<?php echo (int) ($row['travel_enabled'] ?? 0); ?>"
+                                        data-staff-travel-rate="<?php echo htmlspecialchars((string) ($row['travel_rate_per_km'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="bi bi-pencil"></i> Edit
                                     </button>
                                     <?php else: ?>
@@ -513,6 +523,14 @@ while ($cr && ($c = $cr->fetch_assoc())) {
                     <div class="mb-2"><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="0" id="a_wo0"><label class="form-check-label small" for="a_wo0">Sun</label></div><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="1" id="a_wo1"><label class="form-check-label small" for="a_wo1">Mon</label></div><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="2" id="a_wo2"><label class="form-check-label small" for="a_wo2">Tue</label></div><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="3" id="a_wo3"><label class="form-check-label small" for="a_wo3">Wed</label></div><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="4" id="a_wo4"><label class="form-check-label small" for="a_wo4">Thu</label></div><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="5" id="a_wo5"><label class="form-check-label small" for="a_wo5">Fri</label></div><div class="form-check form-check-inline"><input class="form-check-input a_wo" type="checkbox" name="weekly_off[]" value="6" id="a_wo6"><label class="form-check-label small" for="a_wo6">Sat</label></div></div>
                     <label class="form-label small mb-1">Auto increment per month (₹) <span class="text-muted">— 0 = no automatic increase</span></label>
                     <input type="number" step="0.01" min="0" name="rate_increment" id="a_inc" class="form-control form-control-sm" value="0">
+<?php if (db_column_exists($conn, 'users', 'travel_enabled')): ?>
+                <div class="border rounded-3 p-2 mb-2">
+                    <div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" role="switch" name="travel_enabled" value="1" id="a_tr"><label class="form-check-label fw-bold small" for="a_tr">🏍 Uses own bike for office work (petrol allowance)</label></div>
+                    <label class="form-label small mb-1" for="a_trate">₹ per km</label>
+                    <input type="number" step="0.01" min="0" max="1000" name="travel_rate_per_km" id="a_trate" class="form-control form-control-sm" value="0" placeholder="e.g. 3.50">
+                    <div class="form-text small">Staff press Start / End in the app; km × ₹ is added to salary automatically.</div>
+                </div>
+<?php endif; ?>
                 </div>
                 <?php echo spam_check_html($conn, 'add_staff', '../'); ?>
                 <button type="submit" name="add_staff" class="btn btn-primary w-100 fw-bold">Save Staff</button>
@@ -564,6 +582,14 @@ while ($cr && ($c = $cr->fetch_assoc())) {
                     <div class="mb-2"><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="0" id="e_wo0"><label class="form-check-label small" for="e_wo0">Sun</label></div><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="1" id="e_wo1"><label class="form-check-label small" for="e_wo1">Mon</label></div><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="2" id="e_wo2"><label class="form-check-label small" for="e_wo2">Tue</label></div><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="3" id="e_wo3"><label class="form-check-label small" for="e_wo3">Wed</label></div><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="4" id="e_wo4"><label class="form-check-label small" for="e_wo4">Thu</label></div><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="5" id="e_wo5"><label class="form-check-label small" for="e_wo5">Fri</label></div><div class="form-check form-check-inline"><input class="form-check-input e_wo" type="checkbox" name="edit_weekly_off[]" value="6" id="e_wo6"><label class="form-check-label small" for="e_wo6">Sat</label></div></div>
                     <label class="form-label small mb-1">Auto increment per month (₹) <span class="text-muted">— 0 = no automatic increase</span></label>
                     <input type="number" step="0.01" min="0" name="edit_rate_increment" id="e_inc" class="form-control form-control-sm" value="0">
+<?php if (db_column_exists($conn, 'users', 'travel_enabled')): ?>
+                <div class="border rounded-3 p-2 mb-2">
+                    <div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" role="switch" name="edit_travel_enabled" value="1" id="e_tr"><label class="form-check-label fw-bold small" for="e_tr">🏍 Uses own bike for office work (petrol allowance)</label></div>
+                    <label class="form-label small mb-1" for="e_trate">₹ per km</label>
+                    <input type="number" step="0.01" min="0" max="1000" name="edit_travel_rate_per_km" id="e_trate" class="form-control form-control-sm" value="0" placeholder="e.g. 3.50">
+                    <div class="form-text small">Staff press Start / End in the app; km × ₹ is added to salary automatically.</div>
+                </div>
+<?php endif; ?>
                 </div>
                 <button type="submit" name="edit_staff" class="btn btn-dark w-100 fw-bold">Update Details</button>
             </div>
@@ -693,6 +719,7 @@ while ($cr && ($c = $cr->fetch_assoc())) {
             document.getElementById('e_shift_end').value = this.getAttribute('data-staff-shift-end') || '';
             document.getElementById('e_mode').value = this.getAttribute('data-staff-mode') || 'self';
             document.getElementById('e_inc').value = this.getAttribute('data-staff-inc') || '0';
+            if (document.getElementById('e_tr')) { document.getElementById('e_tr').checked = this.getAttribute('data-staff-travel') === '1'; document.getElementById('e_trate').value = this.getAttribute('data-staff-travel-rate') || '0'; }
             var offs = (this.getAttribute('data-staff-off') || '').split(',');
             document.querySelectorAll('.e_wo').forEach(function (cb) { cb.checked = offs.indexOf(cb.value) !== -1; });
             document.getElementById('e_branch').value = this.getAttribute('data-staff-branch') || '';

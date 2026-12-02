@@ -18,7 +18,7 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()');
+    header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(self), payment=(), usb=()');
     // only the public pages may appear in search engines (works on Apache and Nginx)
     if (!in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), ['login.php', 'privacy.php', 'terms.php'], true)) {
         header('X-Robots-Tag: noindex, nofollow');
@@ -338,6 +338,7 @@ require_once __DIR__ . '/includes/attendance_helpers.php';
 require_once __DIR__ . '/includes/employee_lifecycle.php';
 require_once __DIR__ . '/includes/salary_engine.php';
 require_once __DIR__ . '/includes/payroll.php';
+require_once __DIR__ . '/includes/travel.php';
 require_once __DIR__ . '/includes/ui.php';
 require_once __DIR__ . '/includes/leave_policy.php';
 require_once __DIR__ . '/includes/attendance_automation.php';

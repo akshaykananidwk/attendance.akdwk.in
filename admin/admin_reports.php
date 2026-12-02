@@ -182,7 +182,7 @@ $total_office_expense = $monthly_office_rent + $other_office_expense;
                                 </td>
                                 <td>₹<?=$final_rate?></td>
                                 <td><span class="badge bg-primary"><?=$row['days_present']?> Days</span><br><small class="text-muted"><?=$hrs?>h <?=$mins?>m</small></td>
-                                <td class="fw-bold text-primary">₹<?=number_format($gross, 2)?></td>
+                                <td class="fw-bold text-primary">₹<?=number_format($gross, 2)?><?php if (($P['travel_amount'] ?? 0) > 0): ?><div class="small text-success fw-semibold">incl. 🏍 ₹<?=number_format($P['travel_amount'], 2)?> · <?=number_format($P['travel_km'], 1)?> km</div><?php endif; ?></td>
                                 <td class="fw-bold <?=($open_bal < 0) ? 'text-danger' : 'text-success'?>">
                                     <?=($open_bal >= 0 ? '+' : '')?>₹<?=number_format($open_bal, 2)?>
                                 </td>

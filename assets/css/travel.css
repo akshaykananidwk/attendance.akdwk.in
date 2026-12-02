@@ -1,0 +1,16 @@
+/* Bike trips (staff + admin) */
+.tr-map { height: 300px; border-radius: 14px; overflow: hidden; border: 1px solid var(--ui-border, #dbe3f3); z-index: 0; }
+.tr-map-lg { height: 460px; }
+@media (max-width: 576px) { .tr-map { height: 240px; } .tr-map-lg { height: 340px; } }
+.tr-stat { background: var(--ui-soft, #f1f5ff); border-radius: 14px; padding: 10px 6px; }
+.tr-num { font-size: 1.45rem; font-weight: 800; line-height: 1.1; color: var(--ui-text, #0b1d4a); }
+.tr-lbl { font-size: .78rem; font-weight: 600; color: var(--ui-muted, #5b6785); }
+.tr-money .tr-num { color: #15803d; }
+.tr-live { border: 2px solid #16a34a !important; }
+.tr-pulse { animation: trPulse 1.6s infinite; }
+@keyframes trPulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .tr-pulse { animation: none; } }
+[data-bs-theme="dark"] .tr-stat { background: rgba(148, 163, 184, .12); }
+[data-bs-theme="dark"] .tr-num { color: var(--ui-text, #e5ecff); }
+[data-bs-theme="dark"] .tr-money .tr-num { color: #4ade80; }
+.leaflet-container { font: inherit; }

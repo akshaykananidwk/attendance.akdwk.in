@@ -205,6 +205,8 @@ function payroll_month(mysqli $conn, int $userId, int $year, int $month): array
     $penaltyDays = salary_penalty_day_deductions($conn, $userId, sprintf('%02d', $month), (string) $year);
     $withhold = salary_resignation_withhold($conn, $userId, sprintf('%02d', $month), (string) $year);
     $penaltyAmount = $withhold ? $gross : min($gross, $penaltyDays * $dayValue);
+    // Bike / travel allowance: completed trips of this month (km × ₹/km), added on top of salary.
+    $travel = function_exists('travel_month_totals') ? travel_month_totals($conn, $userId, $year, $month) : ['trips' => 0, 'km' => 0.0, 'amount' => 0.0];
 
     return [
         'user' => $user,
@@ -227,8 +229,11 @@ function payroll_month(mysqli $conn, int $userId, int $year, int $month): array
         'penalty_amount' => round($penaltyAmount, 2),
         'resignation_withhold' => $withhold,
         // Legacy opening balances never deducted penalties — kept identical for old months.
-        'earned' => round($gross - ($legacy ? 0.0 : $penaltyAmount), 2),
-        'earned_display' => round($gross - $penaltyAmount, 2),
+        'travel_trips' => $travel['trips'],
+        'travel_km' => $travel['km'],
+        'travel_amount' => $travel['amount'],
+        'earned' => round($gross - ($legacy ? 0.0 : $penaltyAmount) + $travel['amount'], 2),
+        'earned_display' => round($gross - $penaltyAmount + $travel['amount'], 2),
     ];
 }
 

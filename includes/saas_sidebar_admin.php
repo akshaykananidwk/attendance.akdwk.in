@@ -31,6 +31,7 @@ if ($saas_is_auditor) {
             ['admin_advance.php', 'bi-cash-stack', 'Upad &amp; Jama'],
             ['admin_manual_time.php', 'bi-clock-history', 'Manual Time'],
             ['admin_leaves.php', 'bi-calendar2-check', 'Approvals'],
+            ['admin_travel.php', 'bi-bicycle', 'Bike Trips'],
         ],
         'Salary' => [
             ['admin_reports.php', 'bi-bar-chart-line-fill', 'Salary Reports'],
