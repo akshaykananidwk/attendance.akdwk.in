@@ -21,6 +21,9 @@ foreach ((array) ($_SESSION['flash_docs'] ?? []) as $fe) {
 unset($_SESSION['flash_docs']);
 
 $u = $conn->query('SELECT id, name, phone_number, role, company_id FROM users WHERE id = ' . $uid)->fetch_assoc();
+if ($u && $u['role'] === 'staff' && registration_ready($conn) && !staff_profile($conn, $uid)) {
+    staff_profile_ensure($conn, $uid, (int) $u['company_id']); // staff added by the admin: profile page always available
+}
 if (!$u) {
     header('Location: logout.php');
     exit();

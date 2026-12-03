@@ -110,6 +110,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['add_staff'])) {
         if ($stmt->execute()) {
             write_audit_log($conn, 'staff.add', "name={$name} salary_type={$salary_type} amount={$salary_amount}", 'user', (string) $stmt->insert_id);
             $new_staff_id = (int) $stmt->insert_id;
+            if (function_exists('staff_profile_ensure') && registration_ready($conn)) {
+                staff_profile_ensure($conn, $new_staff_id, (int) $company_id, !empty($_POST['ask_docs'])); // "Ask for documents (72 h)"
+            }
             staff_save_payroll_options($conn, $new_staff_id, (int) $company_id, '');
             // New "auto" staff: present automatically from the joining date (not from today)
             $upd = $conn->prepare("UPDATE users SET auto_attendance_from = LEAST(CURDATE(), join_date) WHERE id = ? AND attendance_mode = 'auto' AND join_date IS NOT NULL");
@@ -476,7 +479,7 @@ if (function_exists('registration_ready') && registration_ready($conn)) {
                                         data-staff-travel-rate="<?php echo htmlspecialchars((string) ($row['travel_rate_per_km'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="bi bi-pencil"></i> Edit
                                     </button>
-                                    <?php if (isset($saas_doc_users[(int) $row['id']])): ?><a href="admin_registrations.php?id=<?php echo (int) $row['id']; ?>" class="btn btn-sm btn-outline-secondary mb-1"><i class="bi bi-folder2-open"></i> Docs<?php echo $saas_doc_users[(int) $row['id']] ? ' <span class="badge bg-danger">' . (int) $saas_doc_users[(int) $row['id']] . '</span>' : ''; ?></a><?php endif; ?>
+                                    <?php if (function_exists('registration_ready') && registration_ready($conn)): ?><a href="admin_registrations.php?id=<?php echo (int) $row['id']; ?>" class="btn btn-sm btn-outline-secondary mb-1"><i class="bi bi-folder2-open"></i> Docs<?php echo !empty($saas_doc_users[(int) $row['id']]) ? ' <span class="badge bg-danger">' . (int) $saas_doc_users[(int) $row['id']] . '</span>' : ''; ?></a><?php endif; ?>
                                     <?php else: ?>
                                     <span class="badge bg-secondary mb-1">Edit locked</span><br>
                                     <?php endif; ?>
@@ -541,6 +544,9 @@ if (function_exists('registration_ready') && registration_ready($conn)) {
                     <input type="number" step="0.01" min="0" max="1000" name="travel_rate_per_km" id="a_trate" class="form-control form-control-sm" value="0" placeholder="e.g. 3.50">
                     <div class="form-text small">Staff press Start / End in the app; km × ₹ is added to salary automatically.</div>
                 </div>
+<?php if (function_exists('registration_ready') && registration_ready($conn)): ?>
+                <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="ask_docs" value="1" id="a_docs" checked><label class="form-check-label small fw-bold" for="a_docs">📄 Ask for documents &amp; details in the app (within <?php echo STAFF_DOCS_HOURS; ?> hours)</label></div>
+<?php endif; ?>
 <?php endif; ?>
                 </div>
                 <?php echo spam_check_html($conn, 'add_staff', '../'); ?>

@@ -15,6 +15,14 @@ $id = (int) ($_GET['id'] ?? $_POST['user_id'] ?? 0);
 
 /** user + profile of this company (applicant or staff) */
 $load = static function (int $uid) use ($conn, $company_id): ?array {
+    // staff added from Admin → Staff have no profile yet: create one so their documents can be managed here
+    $chk = $conn->prepare("SELECT id FROM users WHERE id = ? AND company_id = ? AND role = 'staff'");
+    $chk->bind_param('ii', $uid, $company_id);
+    $chk->execute();
+    if ($chk->get_result()->fetch_row()) {
+        staff_profile_ensure($conn, $uid, $company_id);
+    }
+    $chk->close();
     $st = $conn->prepare("SELECT u.*, p.* , u.id AS uid FROM users u JOIN staff_profiles p ON p.user_id = u.id WHERE u.id = ? AND u.company_id = ? AND u.role IN ('applicant','staff')");
     $st->bind_param('ii', $uid, $company_id);
     $st->execute();
@@ -127,8 +135,16 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = $alert('success', 'Document deadline extended to ' . date('d M Y, h:i A', strtotime($due)) . '.');
         } elseif ($act === 'not_required') {
             $v = !empty($_POST['required']) ? 1 : 0;
-            $conn->query("UPDATE staff_profiles SET docs_required = {$v} WHERE user_id = {$id}");
-            $message = $alert('success', $v ? 'Documents are required again.' : 'Documents are no longer required for this person (panel will not lock).');
+            if ($v) {
+                $due = staff_docs_request($conn, $id, $company_id); // fresh 72 hours from now, never an instant lock
+                if (function_exists('sendWhatsAppAsync')) {
+                    sendWhatsAppAsync((string) $R['phone_number'], '📄 Please upload your documents and fill your details in the app (My Profile) before ' . date('d M, h:i A', strtotime($due)) . '. Photo, Aadhaar (front + back), bank passbook / cheque and resume.');
+                }
+                $message = $alert('success', 'Documents requested. Deadline: ' . date('d M Y, h:i A', strtotime($due)) . ' (WhatsApp sent).');
+            } else {
+                $conn->query("UPDATE staff_profiles SET docs_required = 0 WHERE user_id = {$id}");
+                $message = $alert('success', 'Documents are no longer required for this person (panel will not lock).');
+            }
         } elseif (in_array($act, ['doc_ok', 'doc_reject'], true)) {
             $did = (int) ($_POST['doc_id'] ?? 0);
             $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 255);
@@ -281,7 +297,7 @@ $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                             <input type="hidden" name="csrf_token" value="<?php echo $e($csrf); ?>"><input type="hidden" name="user_id" value="<?php echo (int) $R['uid']; ?>">
                             <?php if ($state['required'] && $state['pending']): ?><button name="act" value="extend" class="btn btn-sm btn-outline-primary"><i class="bi bi-clock"></i> Give <?php echo STAFF_DOCS_HOURS; ?> more hours</button><?php endif; ?>
                             <input type="hidden" name="required" value="<?php echo $state['required'] ? 0 : 1; ?>">
-                            <button name="act" value="not_required" class="btn btn-sm btn-outline-secondary"><?php echo $state['required'] ? 'Documents not needed' : 'Require documents again'; ?></button>
+                            <button name="act" value="not_required" class="btn btn-sm btn-outline-secondary"><?php echo $state['required'] ? 'Documents not needed' : 'Ask for documents (' . STAFF_DOCS_HOURS . ' h)'; ?></button>
                         </form>
                         <?php endif; ?>
                     </div>

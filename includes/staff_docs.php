@@ -209,6 +209,37 @@ function staff_docs_list(mysqli $conn, int $userId): array
     return $out;
 }
 
+/**
+ * Make sure a staff member has a profile row (staff added by the admin have none yet).
+ * $required = ask for documents/details with a fresh 72-hour deadline from now.
+ */
+function staff_profile_ensure(mysqli $conn, int $userId, int $companyId, bool $required = false): void
+{
+    if (!registration_ready($conn)) {
+        return;
+    }
+    $now = date('Y-m-d H:i:s');
+    $due = date('Y-m-d H:i:s', time() + STAFF_DOCS_HOURS * 3600);
+    $req = $required ? 1 : 0;
+    $st = $conn->prepare("INSERT IGNORE INTO staff_profiles (user_id, company_id, source, reg_status, registered_at, docs_required, docs_due_at) VALUES (?, ?, 'admin', 'approved', ?, ?, ?)");
+    $st->bind_param('iisis', $userId, $companyId, $now, $req, $due);
+    $st->execute();
+    $st->close();
+}
+
+/** Ask a person for documents/details: required again, deadline never earlier than 72 hours from now. */
+function staff_docs_request(mysqli $conn, int $userId, int $companyId): string
+{
+    staff_profile_ensure($conn, $userId, $companyId, true);
+    $due = date('Y-m-d H:i:s', time() + STAFF_DOCS_HOURS * 3600);
+    $st = $conn->prepare('UPDATE staff_profiles SET docs_required = 1, docs_due_at = GREATEST(COALESCE(docs_due_at, ?), ?) WHERE user_id = ?');
+    $st->bind_param('ssi', $due, $due, $userId);
+    $st->execute();
+    $st->close();
+
+    return $due;
+}
+
 function staff_profile(mysqli $conn, int $userId): ?array
 {
     if (!registration_ready($conn)) {
