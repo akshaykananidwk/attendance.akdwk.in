@@ -15,6 +15,7 @@ if ($saas_is_auditor) {
         'Reports & data' => [
             ['admin_reports.php', 'bi-bar-chart-line-fill', 'Salary Reports'],
             ['admin_salary_slip.php', 'bi-file-earmark-text-fill', 'Salary Slips'],
+            ['admin_cost_report.php', 'bi-graph-up-arrow', 'Cost &amp; Break-even'],
             ['admin_clients.php', 'bi-person-lines-fill', 'Client History'],
             ['admin_exports.php', 'bi-file-earmark-spreadsheet', 'Data Reports'],
             ['admin_live_tracking.php', 'bi-geo-alt-fill', 'Live Tracking'],
@@ -45,6 +46,7 @@ if ($saas_is_auditor) {
             ['admin_salary_slip.php', 'bi-file-earmark-text-fill', 'Salary Slips'],
             ['admin_payments.php', 'bi-currency-rupee', 'Salary Payments'],
             ['admin_penalties.php', 'bi-exclamation-octagon', 'Penalties'],
+            ['admin_cost_report.php', 'bi-graph-up-arrow', 'Cost &amp; Break-even'],
         ],
         'Work' => [
             ['admin_tasks.php', 'bi-list-check', 'Tasks'],
