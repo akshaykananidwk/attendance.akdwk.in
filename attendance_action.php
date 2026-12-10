@@ -38,12 +38,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $staff_name = $_SESSION['name'];
     $time_now = date('h:i A');
 
-    if ($action === 'punch_in' && !$record) {
-        $stmt = $conn->prepare(
-            'INSERT INTO attendance_logs (user_id, company_id, branch_id, log_date, punch_in, ip_address, is_leave)
-             VALUES (?, ?, ?, ?, ?, ?, 0)'
-        );
-        $stmt->bind_param('iiisss', $user_id, $company_id, $branch_id, $today_date, $punch_time, $ip_address);
+    // a row without punch-in (e.g. marked absent at 12 PM) must not block a late arrival
+    $placeholder = $record && empty($record['punch_in']) && (float) ($record['is_leave'] ?? 0) < 1;
+    if ($action === 'punch_in' && (!$record || $placeholder)) {
+        if ($placeholder) {
+            $stmt = $conn->prepare('UPDATE attendance_logs SET punch_in = ?, ip_address = ? WHERE id = ?');
+            $rid = (int) $record['id'];
+            $stmt->bind_param('ssi', $punch_time, $ip_address, $rid);
+        } else {
+            $stmt = $conn->prepare(
+                'INSERT INTO attendance_logs (user_id, company_id, branch_id, log_date, punch_in, ip_address, is_leave)
+                 VALUES (?, ?, ?, ?, ?, ?, 0)'
+            );
+            $stmt->bind_param('iiisss', $user_id, $company_id, $branch_id, $today_date, $punch_time, $ip_address);
+        }
         if (!$stmt->execute()) {
             die('Database Error (Punch In).');
         }
@@ -55,36 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             sendWhatsAppDirectMessage((string) $uLate['phone_number'], "⏰ Hello $staff_name, આજે તમે *$lateMin મિનિટ* લેટ આવ્યા છો (shift " . date('h:i A', strtotime((string) ($uLate['shift_start_time'] ?: '09:30:00'))) . ", punch-in $time_now).\nકાલથી સમયસર આવજો 🙏");
         }
 
-        // Late Penalty Check
-        $stmt_u = $conn->prepare("SELECT shift_start_time, phone_number, name FROM users WHERE id = ?");
-        $stmt_u->bind_param("i", $user_id);
-        $stmt_u->execute();
-        $u_info = $stmt_u->get_result()->fetch_assoc();
-        $stmt_u->close();
-        $pset = payroll_settings($conn);
-        $uFull = payroll_user($conn, $user_id);
-        if ($u_info && $uFull && attendance_penalty_applies($uFull, $today_date) && (float) $pset['penalty_late_days'] > 0) {
-            $shift_time = $u_info['shift_start_time'] ?? '09:30:00';
-            if (strtotime($punch_time) > strtotime($shift_time) + 60 * (int) $pset['late_grace_minutes']) {
-                $stmt_pchk = $conn->prepare("SELECT id FROM staff_penalties WHERE user_id=? AND penalty_date=? AND penalty_type='late_punch'");
-                $stmt_pchk->bind_param("is", $user_id, $today_date);
-                $stmt_pchk->execute();
-                $penalized = $stmt_pchk->get_result()->num_rows > 0;
-                $stmt_pchk->close();
-                if (!$penalized) {
-                    $ptype = 'late_punch';
-                    $preason = 'Late Punch - Arrived after 1 hour of shift time (' . date('h:i A', strtotime($shift_time)) . ')';
-                    $pdays = (float) $pset['penalty_late_days'];
-                    $stmt_ins = $conn->prepare("INSERT INTO staff_penalties (user_id, company_id, penalty_date, penalty_type, deduction_days, reason, created_by) VALUES (?, ?, ?, ?, ?, ?, 0)");
-                    $stmt_ins->bind_param("iissds", $user_id, $company_id, $today_date, $ptype, $pdays, $preason);
-                    if ($stmt_ins->execute() && !empty($u_info['phone_number'])) {
-                        $msg = "⚠️ *Penalty Notice* ⚠️\n\nHello {$u_info['name']},\nતમે તમારા નિર્ધારિત સમય (" . date('h:i A', strtotime($shift_time)) . ") ના 1 કલાક પછી પંચિંગ કર્યું છે.\nતેથી તમને *Half Day* ની પેનલ્ટી લગાવવામાં આવી છે.\n\nજો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.";
-                        sendWhatsAppDirectMessage($u_info['phone_number'], $msg);
-                    }
-                    $stmt_ins->close();
-                }
-            }
-        }
+        // Late punch → half-day penalty; came after being marked absent → 2-day absence replaced by half day
+        attendance_apply_late_after_punch($conn, $user_id, $today_date);
     } elseif ($record && empty($record['punch_out'])) {
         if ($action === 'lunch_out' && empty($record['lunch_out'])) {
             $stmt = $conn->prepare('UPDATE attendance_logs SET lunch_out = ? WHERE id = ?');

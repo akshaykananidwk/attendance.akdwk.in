@@ -73,6 +73,17 @@ function attendance_staff_on_leave(mysqli $conn, int $userId, string $date): boo
 }
 
 /** Punched in before noon deadline. */
+function attendance_staff_has_punch(mysqli $conn, int $userId, string $date): bool
+{
+    $st = $conn->prepare("SELECT id FROM attendance_logs WHERE user_id = ? AND log_date = ? AND punch_in IS NOT NULL AND punch_in <> '' LIMIT 1");
+    $st->bind_param('is', $userId, $date);
+    $st->execute();
+    $has = (bool) $st->get_result()->fetch_row();
+    $st->close();
+
+    return $has;
+}
+
 function attendance_staff_punched_before_noon(mysqli $conn, int $userId, string $date): bool
 {
     $stmt = $conn->prepare(
@@ -195,9 +206,7 @@ function attendance_process_noon_absence(mysqli $conn, string $date, ?int $compa
     $totalProcessed = 0;
 
     foreach ($companies as $cid) {
-        if (attendance_automation_already_ran($conn, $runKey, $date, $cid)) {
-            continue;
-        }
+        // runs on every check (each person has their own absence time; everything below is idempotent)
 
         $activeFilter = staff_sql_active_filter('');
         $stmt = $conn->prepare(
@@ -220,7 +229,19 @@ function attendance_process_noon_absence(mysqli $conn, string $date, ?int $compa
             if (attendance_staff_on_leave($conn, $uid, $date)) {
                 continue;
             }
-            if (attendance_staff_punched_before_noon($conn, $uid, $date)) {
+            if (attendance_staff_has_punch($conn, $uid, $date)) {
+                attendance_apply_late_after_punch($conn, $uid, $date); // came (maybe late) → never "absent"
+                continue;
+            }
+            if ($date === date('Y-m-d') && time() < attendance_absence_ts($conn, $u, $date)) {
+                continue; // afternoon shift: not yet time to call it a full-day absence
+            }
+            $chkA = $conn->prepare("SELECT id FROM staff_penalties WHERE user_id = ? AND penalty_date = ? AND penalty_type = 'auto_absence_noon'");
+            $chkA->bind_param('is', $uid, $date);
+            $chkA->execute();
+            $already = (bool) $chkA->get_result()->fetch_row();
+            $chkA->close();
+            if ($already) {
                 continue;
             }
 
@@ -230,7 +251,7 @@ function attendance_process_noon_absence(mysqli $conn, string $date, ?int $compa
                 $cid,
                 $bid,
                 $date,
-                'No approved leave and no office punch before 12:00 PM'
+                'No approved leave and no punch-in by ' . date('h:i A', attendance_absence_ts($conn, $u, $date)) . ' (full-day absence)'
             );
             ++$penalized;
         }
@@ -248,6 +269,83 @@ function attendance_process_noon_absence(mysqli $conn, string $date, ?int $compa
     }
 
     return ['processed' => $totalProcessed, 'penalized' => $totalPenalized];
+}
+
+/** When this person is marked absent if still not punched in: 12:00 PM, or later for afternoon shifts. */
+function attendance_absence_ts(mysqli $conn, array $u, string $date): int
+{
+    $noon = strtotime($date . ' ' . ATTENDANCE_NOON_DEADLINE);
+    $shift = attendance_shift_ts($u, $date);
+    $grace = (int) payroll_settings($conn)['late_grace_minutes'];
+
+    return $shift ? max($noon, $shift + ($grace + 60) * 60) : $noon;
+}
+
+/**
+ * Call after a punch-in (and from the 5-minute check). Rules for "Self punch" staff:
+ *  - punched in later than shift start + grace → late penalty (half day by default);
+ *  - had the automatic "absent" penalty (2 days) but did come → absence removed, late penalty instead.
+ * Never touches penalties the admin added by hand.
+ */
+function attendance_apply_late_after_punch(mysqli $conn, int $userId, string $date, bool $notify = true): void
+{
+    $u = payroll_user($conn, $userId);
+    if (!$u || !attendance_penalty_applies($u, $date) || attendance_staff_on_leave($conn, $userId, $date)) {
+        return;
+    }
+    $st = $conn->prepare("SELECT id, punch_in, leave_reason FROM attendance_logs WHERE user_id = ? AND log_date = ? AND punch_in IS NOT NULL AND punch_in <> '' ORDER BY id LIMIT 1");
+    $st->bind_param('is', $userId, $date);
+    $st->execute();
+    $log = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$log) {
+        return;
+    }
+    $cid = (int) $u['company_id'];
+    $phone = (string) ($u['phone_number'] ?? '');
+    $punch = date('h:i A', strtotime($date . ' ' . $log['punch_in']));
+
+    // came after all → the automatic absence (2 days) no longer fits
+    $st = $conn->prepare("DELETE FROM staff_penalties WHERE user_id = ? AND penalty_date = ? AND penalty_type = 'auto_absence_noon' AND created_by = 0");
+    $st->bind_param('is', $userId, $date);
+    $st->execute();
+    $hadAbsence = $st->affected_rows > 0;
+    $st->close();
+    if (str_starts_with((string) $log['leave_reason'], '[Auto absence]')) {
+        $lid = (int) $log['id'];
+        $conn->query("UPDATE attendance_logs SET leave_reason = NULL" . (db_column_exists($conn, 'attendance_logs', 'policy_violation') ? ', policy_violation = 0' : '') . " WHERE id = {$lid}");
+    }
+
+    $shift = attendance_shift_ts($u, $date);
+    $pset = payroll_settings($conn);
+    $pdays = (float) $pset['penalty_late_days'];
+    $limit = $shift ? $shift + (int) $pset['late_grace_minutes'] * 60 : null;
+    $isLate = $limit !== null && strtotime($date . ' ' . $log['punch_in']) > $limit;
+    if ($isLate && $pdays > 0) {
+        $st = $conn->prepare("SELECT id FROM staff_penalties WHERE user_id = ? AND penalty_date = ? AND penalty_type = 'late_punch'");
+        $st->bind_param('is', $userId, $date);
+        $st->execute();
+        $has = (bool) $st->get_result()->fetch_row();
+        $st->close();
+        if (!$has) {
+            $ptype = 'late_punch';
+            $reason = 'Late Punch - punched in at ' . $punch . ', more than ' . (int) $pset['late_grace_minutes'] . ' min after shift time (' . date('h:i A', $shift) . ')';
+            $st = $conn->prepare('INSERT INTO staff_penalties (user_id, company_id, penalty_date, penalty_type, deduction_days, reason, created_by) VALUES (?, ?, ?, ?, ?, ?, 0)');
+            $st->bind_param('iissds', $userId, $cid, $date, $ptype, $pdays, $reason);
+            $st->execute();
+            $st->close();
+            if ($notify && $phone !== '') {
+                sendWhatsAppDirectMessage($phone, "⚠️ *Penalty Notice* ⚠️\n\nHello {$u['name']},\n"
+                    . ($hadAbsence ? "તમે આજે {$punch} એ પંચ ઇન કર્યું, એટલે 2 દિવસની ગેરહાજરીની પેનલ્ટી રદ કરી છે.\n" : '')
+                    . 'તમારા સમય (' . date('h:i A', $shift) . ') ના ' . (int) $pset['late_grace_minutes'] . " મિનિટ પછી પંચ ઇન થયું છે, એટલે *Half Day* ની પેનલ્ટી લાગી છે.\n\nજો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.");
+            }
+        }
+    } elseif ($hadAbsence && $notify && $phone !== '') {
+        sendWhatsAppDirectMessage($phone, "✅ Hello {$u['name']}, તમે આજે {$punch} એ પંચ ઇન કર્યું, એટલે ગેરહાજરીની પેનલ્ટી રદ કરી છે.");
+    }
+    if ($hadAbsence) {
+        write_audit_log($conn, 'penalty.absence_to_late', "user={$userId} date={$date} punch={$log['punch_in']} late=" . ($isLate ? 1 : 0), 'user', (string) $userId);
+    }
 }
 
 function attendance_process_late_penalty(mysqli $conn, string $date, ?int $companyId = null): void
@@ -275,12 +373,22 @@ function attendance_process_late_penalty(mysqli $conn, string $date, ?int $compa
         if (!attendance_penalty_applies($u, $date)) continue;
         if (attendance_staff_on_leave($conn, $uid, $date)) continue;
         
-        $stmt_chk = $conn->prepare("SELECT id FROM attendance_logs WHERE user_id=? AND log_date=? AND is_leave=0");
+        $stmt_chk = $conn->prepare("SELECT punch_in, is_leave FROM attendance_logs WHERE user_id=? AND log_date=? ORDER BY id LIMIT 1");
         $stmt_chk->bind_param("is", $uid, $date);
         $stmt_chk->execute();
-        $punched = $stmt_chk->get_result()->num_rows > 0;
+        $logRow = $stmt_chk->get_result()->fetch_assoc();
         $stmt_chk->close();
-        if ($punched) continue;
+        if ($logRow && (float) $logRow['is_leave'] >= 1) continue;
+        if ($logRow && !empty($logRow['punch_in'])) {
+            attendance_apply_late_after_punch($conn, $uid, $date); // punched late (or came after being marked absent)
+            continue;
+        }
+        $stmt_abs = $conn->prepare("SELECT id FROM staff_penalties WHERE user_id=? AND penalty_date=? AND penalty_type='auto_absence_noon'");
+        $stmt_abs->bind_param("is", $uid, $date);
+        $stmt_abs->execute();
+        $absent = (bool) $stmt_abs->get_result()->fetch_row();
+        $stmt_abs->close();
+        if ($absent) continue; // already marked absent (2 days) — no extra half day
         
         $stmt_pchk = $conn->prepare("SELECT id FROM staff_penalties WHERE user_id=? AND penalty_date=? AND penalty_type='late_punch'");
         $stmt_pchk->bind_param("is", $uid, $date);

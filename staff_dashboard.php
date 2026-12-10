@@ -127,7 +127,7 @@ $csrf_token = generate_csrf_token();
             <?php
             $isAuto = ($P['user']['attendance_mode'] ?? 'self') === 'auto';
             $tf = static fn ($v) => $v ? date('h:i A', strtotime((string) $v)) : '';
-            $todayState = !$today_att ? 'none' : (!empty($today_att['punch_out']) ? 'done' : ((!empty($today_att['lunch_out']) && empty($today_att['lunch_in'])) ? 'lunch' : 'working'));
+            $todayState = (!$today_att || (empty($today_att['punch_in']) && (float) ($today_att['is_leave'] ?? 0) < 1)) ? 'none' : (!empty($today_att['punch_out']) ? 'done' : ((!empty($today_att['lunch_out']) && empty($today_att['lunch_in'])) ? 'lunch' : 'working'));
             $stateLabel = ['none' => ['Not punched in yet', 'gray'], 'working' => ['Working', 'solid-green'], 'lunch' => ['On lunch break', 'solid-amber'], 'done' => ['Shift completed', 'solid-blue']][$todayState];
             $monthLabel = date('F Y', strtotime($start_date_of_month));
             $netCls = $net_payable < 0 ? 'red' : 'green';
