@@ -299,7 +299,7 @@ function attendance_process_late_penalty(mysqli $conn, string $date, ?int $compa
             if (!empty($u['phone_number'])) {
                 $msg = "⚠️ *Penalty Notice* ⚠️\n\n"
                      . "Hello {$u['name']},\n"
-                     . "તમે તમારા નિર્ધારિત સમય (" . date('h:i A', strtotime($u['shift_start_time'])) . ") ના 1 કલાક પછી પણ પંચિંગ કર્યું નથી.\n"
+                     . "તમે તમારા નિર્ધારિત સમય (" . date('h:i A', strtotime($u['shift_start_time'])) . ") ના " . (int) payroll_settings($conn)['late_grace_minutes'] . " મિનિટ પછી પણ પંચિંગ કર્યું નથી.\n"
                      . "તેથી તમને *Half Day* ની પેનલ્ટી લગાવવામાં આવી છે.\n\n"
                      . "જો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.";
                 sendWhatsAppDirectMessage($u['phone_number'], $msg);
@@ -393,6 +393,157 @@ function attendance_auto_present(mysqli $conn, ?int $companyId = null): int
     }
 
     return $added;
+}
+
+function attendance_notices_ready(mysqli $conn): bool
+{
+    static $ok = null;
+
+    return $ok ??= (function () use ($conn): bool {
+        $r = @$conn->query("SHOW TABLES LIKE 'attendance_notices'");
+
+        return $r && $r->num_rows > 0;
+    })();
+}
+
+/** Shift start for a date as a timestamp (00:00 / empty shift = no time limit → null). */
+function attendance_shift_ts(array $u, string $date): ?int
+{
+    $s = (string) ($u['shift_start_time'] ?? '');
+    if ($s === '' || $s === '00:00:00') {
+        return null;
+    }
+
+    return strtotime($date . ' ' . $s) ?: null;
+}
+
+/**
+ * Everything the automatic check would do today for each active staff member — used by the admin panel
+ * (and by the reminder job). state: punched | leave | skip | waiting | reminder_due | penalty_due | penalized
+ */
+function attendance_late_plan(mysqli $conn, ?int $companyId, string $date): array
+{
+    $cid = $companyId ? ' AND company_id = ' . (int) $companyId : '';
+    $res = $conn->query("SELECT * FROM users WHERE role = 'staff' AND account_status = 'active'{$cid} ORDER BY shift_start_time, name");
+    $penGrace = (int) payroll_settings($conn)['late_grace_minutes'];
+    $penDays = (float) payroll_settings($conn)['penalty_late_days'];
+    $now = time();
+    $rows = [];
+    while ($res && ($u = $res->fetch_assoc())) {
+        $uid = (int) $u['id'];
+        $shift = attendance_shift_ts($u, $date);
+        $grace = attendance_user_grace($conn, $u);
+        $r = ['user' => $u, 'shift' => $shift, 'reminder_at' => $shift ? $shift + $grace * 60 : null, 'penalty_at' => $shift ? $shift + $penGrace * 60 : null,
+            'punch_in' => null, 'state' => 'waiting', 'why' => '', 'reminded' => null, 'penalized' => false];
+        $a = $conn->query("SELECT punch_in, is_leave FROM attendance_logs WHERE user_id = {$uid} AND log_date = '" . $conn->real_escape_string($date) . "' ORDER BY id DESC LIMIT 1")->fetch_assoc();
+        $r['penalized'] = (bool) $conn->query("SELECT id FROM staff_penalties WHERE user_id = {$uid} AND penalty_date = '" . $conn->real_escape_string($date) . "' AND penalty_type IN ('late_punch','auto_absence_noon') LIMIT 1")->fetch_row();
+        if (attendance_notices_ready($conn)) {
+            $n = $conn->query("SELECT sent_at FROM attendance_notices WHERE user_id = {$uid} AND notice_date = '" . $conn->real_escape_string($date) . "' AND notice_type = 'not_punched' LIMIT 1")->fetch_row();
+            $r['reminded'] = $n[0] ?? null;
+        }
+        $mode = (string) ($u['attendance_mode'] ?? 'self');
+        if ($a && (float) $a['is_leave'] >= 1) {
+            [$r['state'], $r['why']] = ['leave', 'On leave'];
+        } elseif ($a && !empty($a['punch_in'])) {
+            [$r['state'], $r['why'], $r['punch_in']] = ['punched', 'Punched in', $a['punch_in']];
+        } elseif ($mode !== 'self') {
+            [$r['state'], $r['why']] = ['skip', $mode === 'auto' ? 'Auto attendance — never late' : 'Manual attendance — no auto penalty'];
+        } elseif (!empty($u['join_date']) && $date < $u['join_date']) {
+            [$r['state'], $r['why']] = ['skip', 'Joins on ' . date('d M', strtotime($u['join_date']))];
+        } elseif (payroll_is_weekly_off($u, $date)) {
+            [$r['state'], $r['why']] = ['skip', 'Weekly off today'];
+        } elseif (attendance_staff_on_leave($conn, $uid, $date)) {
+            [$r['state'], $r['why']] = ['leave', 'Approved leave'];
+        } elseif (!$shift) {
+            [$r['state'], $r['why']] = ['skip', 'No shift start time set'];
+        } elseif ($r['penalized']) {
+            [$r['state'], $r['why']] = ['penalized', 'Penalty applied'];
+        } elseif ($penDays > 0 && $now >= $r['penalty_at']) {
+            [$r['state'], $r['why']] = ['penalty_due', 'Not punched — penalty due'];
+        } elseif ($now >= $r['reminder_at']) {
+            [$r['state'], $r['why']] = ['reminder_due', 'Not punched in yet'];
+        } else {
+            [$r['state'], $r['why']] = ['waiting', 'Shift not started yet'];
+        }
+        $rows[] = $r;
+    }
+
+    return $rows;
+}
+
+/** WhatsApp "you have not punched in yet" once per day, after shift start + branch grace (no penalty yet). */
+function attendance_send_late_reminders(mysqli $conn, string $date, ?int $companyId = null): int
+{
+    if (!attendance_notices_ready($conn) || $date !== date('Y-m-d')) {
+        return 0;
+    }
+    $sent = 0;
+    $penGrace = (int) payroll_settings($conn)['late_grace_minutes'];
+    foreach (attendance_late_plan($conn, $companyId, $date) as $r) {
+        if ($r['state'] !== 'reminder_due' || $r['reminded'] !== null) {
+            continue;
+        }
+        $u = $r['user'];
+        $uid = (int) $u['id'];
+        $cid = (int) $u['company_id'];
+        $now = date('Y-m-d H:i:s');
+        $type = 'not_punched';
+        $st = $conn->prepare('INSERT IGNORE INTO attendance_notices (user_id, company_id, notice_date, notice_type, sent_at) VALUES (?, ?, ?, ?, ?)');
+        $st->bind_param('iisss', $uid, $cid, $date, $type, $now);
+        $st->execute();
+        $new = $st->affected_rows > 0;
+        $st->close();
+        if ($new && !empty($u['phone_number'])) {
+            $left = max(0, (int) round(($r['penalty_at'] - time()) / 60));
+            sendWhatsAppDirectMessage($u['phone_number'], "⏰ *Attendance reminder*\n\nHello {$u['name']},\n"
+                . 'તમારો સમય ' . date('h:i A', $r['shift']) . " છે, પણ હજી પંચ ઇન થયું નથી.\n"
+                . 'કૃપા કરીને તરત પંચ ઇન કરો. ' . ($left > 0 ? "{$left} મિનિટમાં પંચ નહીં થાય તો" : 'હમણાં પંચ નહીં થાય તો') . " Half Day ની પેનલ્ટી લાગશે.\n\n"
+                . "You have not punched in yet (shift " . date('h:i A', $r['shift']) . '). Please punch in now.');
+            $sent++;
+        }
+    }
+
+    return $sent;
+}
+
+/**
+ * Runs the automatic checks at most every 5 minutes for all companies, whoever opens the site
+ * (and from cron/attendance_automation.php). Keeps the last run in storage/cache/automation.json.
+ */
+function attendance_automation_tick(mysqli $conn, bool $force = false): ?array
+{
+    $f = APP_STORAGE . '/cache/automation.json';
+    $last = is_file($f) ? (json_decode((string) @file_get_contents($f), true) ?: []) : [];
+    if (!$force && !empty($last['at']) && time() - (int) $last['at'] < 300) {
+        return null;
+    }
+    if (!is_dir(dirname($f))) {
+        @mkdir(dirname($f), 0775, true);
+    }
+    $lock = @fopen($f . '.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        return null; // another request is running it right now
+    }
+    $info = ['at' => time(), 'reminders' => 0, 'error' => ''];
+    try {
+        attendance_run_pending_automation($conn, null);
+        $info['reminders'] = attendance_send_late_reminders($conn, date('Y-m-d'), null);
+    } catch (Throwable $e) {
+        $info['error'] = mb_substr($e->getMessage(), 0, 200);
+        error_log('attendance_automation_tick: ' . $e->getMessage());
+    }
+    @file_put_contents($f, json_encode($info));
+    flock($lock, LOCK_UN);
+    fclose($lock);
+
+    return $info;
+}
+
+function attendance_automation_last(): array
+{
+    $f = APP_STORAGE . '/cache/automation.json';
+
+    return is_file($f) ? (json_decode((string) @file_get_contents($f), true) ?: []) : [];
 }
 
 /** Run today's noon job when due (safe to call on admin dashboard load). */

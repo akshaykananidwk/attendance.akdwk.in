@@ -65,6 +65,13 @@ $pending_tasks = (int) ($stmt->get_result()->fetch_assoc()['total'] ?? 0);
 $stmt->close();
 
 attendance_run_pending_automation($conn, $company_id);
+$autoMsg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_checks']) && verify_csrf_token($_POST['csrf_token'] ?? '')) {
+    $ri = attendance_automation_tick($conn, true);
+    $autoMsg = $ri === null ? 'The check is already running — try again in a moment.' : 'Check done. Reminders sent now: ' . (int) $ri['reminders'] . '.';
+}
+$autoPlan = attendance_late_plan($conn, $company_id, date('Y-m-d'));
+$autoLast = attendance_automation_last();
 
 $todayStats = get_today_attendance_stats($conn, $company_id);
 $present_staff = $todayStats['present'];
@@ -226,6 +233,44 @@ $pct = static fn (int $n) => $total_staff > 0 ? round($n * 100 / $total_staff) :
                     </div>
                 <?php endforeach; ?>
             </div>
+
+            <?php
+            $apCount = ['reminder_due' => 0, 'penalty_due' => 0, 'penalized' => 0, 'waiting' => 0];
+            foreach ($autoPlan as $r) { if (isset($apCount[$r['state']])) { $apCount[$r['state']]++; } }
+            $apPill = ['punched' => ['green', 'Punched in'], 'leave' => ['amber', 'Leave'], 'skip' => ['gray', 'Not checked'], 'waiting' => ['gray', 'Waiting'],
+                'reminder_due' => ['amber', 'Not in yet'], 'penalty_due' => ['red', 'Penalty due'], 'penalized' => ['red', 'Penalty applied']];
+            $hm = static fn ($ts) => $ts ? date('h:i A', $ts) : '—';
+            ?>
+            <details class="ui-panel mb-3" id="autoPanel" <?php echo $autoMsg !== '' || $apCount['penalty_due'] ? 'open' : ''; ?>>
+                <summary class="d-flex flex-wrap align-items-center gap-2" style="cursor:pointer">
+                    <span class="ui-panel-title mb-0"><i class="bi bi-robot"></i> Automatic late check (today)</span>
+                    <span class="small text-muted">last ran <?php echo !empty($autoLast['at']) ? date('h:i A', (int) $autoLast['at']) . ' (' . max(0, (int) round((time() - (int) $autoLast['at']) / 60)) . ' min ago)' : 'never'; ?></span>
+                    <?php if ($apCount['penalized']): ?><span class="ui-pill red"><?php echo $apCount['penalized']; ?> penalty</span><?php endif; ?>
+                    <?php if ($apCount['reminder_due']): ?><span class="ui-pill amber"><?php echo $apCount['reminder_due']; ?> not in yet</span><?php endif; ?>
+                </summary>
+                <?php if ($autoMsg !== ''): ?><div class="alert alert-success small fw-semibold mt-2 mb-2"><?php echo ui_e($autoMsg); ?></div><?php endif; ?>
+                <?php if (!empty($autoLast['error'])): ?><div class="alert alert-danger small mt-2 mb-2">Last run error: <?php echo ui_e($autoLast['error']); ?></div><?php endif; ?>
+                <div class="small text-muted mt-2 mb-2">For "Self punch" staff: a WhatsApp <b>reminder</b> after shift start + branch grace, and a <b><?php echo (float) payroll_settings($conn)['penalty_late_days']; ?>-day penalty</b> if still not punched <?php echo (int) payroll_settings($conn)['late_grace_minutes']; ?> min after shift start. Runs every 5 minutes on its own.</div>
+                <div class="table-responsive"><table class="table table-sm align-middle mb-2">
+                    <thead><tr><th>Staff</th><th>Shift</th><th>Reminder at</th><th>Penalty at</th><th>Status</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($autoPlan as $r): [$pc, $pl] = $apPill[$r['state']]; ?>
+                        <tr>
+                            <td class="fw-semibold"><?php echo ui_e($r['user']['name']); ?></td>
+                            <td><?php echo $hm($r['shift']); ?></td>
+                            <td><?php echo $r['state'] === 'skip' ? '—' : $hm($r['reminder_at']); ?><?php if ($r['reminded']): ?><div class="small text-success">✓ sent <?php echo date('h:i A', strtotime($r['reminded'])); ?></div><?php endif; ?></td>
+                            <td><?php echo $r['state'] === 'skip' ? '—' : $hm($r['penalty_at']); ?></td>
+                            <td><span class="ui-pill <?php echo $pc; ?>"><?php echo ui_e($pl); ?></span><div class="small text-muted"><?php echo ui_e($r['why'] . ($r['punch_in'] ? ' ' . date('h:i A', strtotime($r['punch_in'])) : '')); ?></div></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+                <form method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                    <input type="hidden" name="csrf_token" value="<?php echo ui_e(generate_csrf_token()); ?>">
+                    <button name="run_checks" value="1" class="btn btn-sm btn-primary fw-bold"><i class="bi bi-arrow-repeat"></i> Run check now</button>
+                    <a href="admin_payroll_rules.php" class="small">Change grace minutes / penalty →</a>
+                </form>
+            </details>
 
             <div class="row g-3 mb-3">
                 <div class="col-lg-6">

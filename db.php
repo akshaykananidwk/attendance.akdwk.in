@@ -354,5 +354,14 @@ require_once __DIR__ . '/includes/validate.php';
 require_once __DIR__ . '/includes/remember_me.php';
 remember_auto_login($conn);
 
+// automatic late reminder / penalties: at most every 5 minutes, whoever opens the site (cron does the same)
+if (PHP_SAPI !== 'cli' && function_exists('attendance_automation_tick') && !(function_exists('app_maintenance_active') && app_maintenance_active())) {
+    try {
+        attendance_automation_tick($conn);
+    } catch (Throwable $e) {
+        error_log('automation tick: ' . $e->getMessage());
+    }
+}
+
 // translate pages for users who chose Gujarati / Hindi (English: no buffering)
 i18n_start_buffer();
