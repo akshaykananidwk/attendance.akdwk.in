@@ -24,6 +24,12 @@ if ($saas_is_auditor) {
     ];
 } else {
     $saas_reg_badge = '';
+    $saas_claim_badge = '';
+    if (isset($conn) && function_exists('claims_ready') && claims_ready($conn)) {
+        $saas_cq = @$conn->query("SELECT COUNT(*) FROM penalty_claims WHERE status = 'pending' AND company_id = " . (int) get_company_id());
+        $saas_cn = $saas_cq ? (int) $saas_cq->fetch_row()[0] : 0;
+        $saas_claim_badge = $saas_cn > 0 ? ' <span class="badge rounded-pill bg-danger ms-1">' . $saas_cn . '</span>' : '';
+    }
     if (isset($conn) && function_exists('registration_ready') && registration_ready($conn)) {
         $saas_rq = @$conn->query("SELECT COUNT(*) FROM staff_profiles WHERE reg_status = 'pending' AND source = 'self' AND company_id = " . (int) get_company_id());
         $saas_rn = $saas_rq ? (int) $saas_rq->fetch_row()[0] : 0;
@@ -37,7 +43,7 @@ if ($saas_is_auditor) {
             ['admin_staff.php', 'bi-people-fill', 'Staff'],
             ['admin_advance.php', 'bi-cash-stack', 'Upad &amp; Jama'],
             ['admin_manual_time.php', 'bi-clock-history', 'Manual Time'],
-            ['admin_leaves.php', 'bi-calendar2-check', 'Approvals'],
+            ['admin_leaves.php', 'bi-calendar2-check', 'Approvals' . $saas_claim_badge],
             ['admin_travel.php', 'bi-bicycle', 'Bike Trips'],
             ['admin_registrations.php', 'bi-person-plus', 'New Registrations' . $saas_reg_badge],
         ],

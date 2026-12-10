@@ -54,6 +54,39 @@ $logs_rows = $stmt_logs->get_result()->fetch_all(MYSQLI_ASSOC);
 $lateUser = payroll_user($conn, $user_id) ?: [];
 $late_days = 0;
 $late_total = 0;
+// automatic penalties + claims of this month (for the "Claim" button on each day)
+$penByDate = [];
+$monthFrom = date('Y-m-01', strtotime("$current_year-$current_month-01"));
+$monthTo = date('Y-m-t', strtotime($monthFrom));
+$stPen = $conn->prepare("SELECT penalty_date, SUM(deduction_days) d FROM staff_penalties WHERE user_id = ? AND created_by = 0 AND penalty_type IN ('auto_absence_noon','late_punch') AND penalty_date BETWEEN ? AND ? GROUP BY penalty_date");
+$stPen->bind_param('iss', $user_id, $monthFrom, $monthTo);
+$stPen->execute();
+foreach ($stPen->get_result()->fetch_all(MYSQLI_ASSOC) as $pr) {
+    $penByDate[$pr['penalty_date']] = (float) $pr['d'];
+}
+$stPen->close();
+$claimByDate = function_exists('claims_for_month') ? claims_for_month($conn, $user_id, $monthFrom, $monthTo) : [];
+$claimCell = static function (string $date) use ($penByDate, $claimByDate): string {
+    $c = $claimByDate[$date] ?? null;
+    if ($c && $c['status'] === 'pending') {
+        return '<a href="staff_claim.php?date=' . $date . '" class="ui-pill amber text-decoration-none">⏳ ' . te('Claim sent — waiting') . '</a>';
+    }
+    if ($c && $c['status'] === 'approved') {
+        return '<span class="ui-pill green">✅ ' . te('Claim approved — penalty removed') . '</span>';
+    }
+    if (!isset($penByDate[$date])) {
+        return '';
+    }
+    $old = $date < date('Y-m-d', strtotime('-' . CLAIM_MAX_DAYS . ' days'));
+    $h = '<div class="small text-danger fw-semibold mt-1">' . te('Penalty') . ': ' . (float) $penByDate[$date] . ' ' . te('day(s)') . '</div>';
+    if ($c && $c['status'] === 'rejected') {
+        $h .= '<a href="staff_claim.php?date=' . $date . '" class="ui-pill red text-decoration-none">❌ ' . te('Claim rejected — see reason') . '</a>';
+    } elseif (!$old) {
+        $h .= '<a href="staff_claim.php?date=' . $date . '" class="btn btn-sm btn-outline-primary fw-bold mt-1"><i class="bi bi-file-earmark-medical"></i> ' . te('Claim / medical certificate') . '</a>';
+    }
+
+    return $h;
+};
 foreach ($logs_rows as &$lr) {
     $lr['_late'] = ((float) ($lr['is_leave'] ?? 0) < 1) ? attendance_late_minutes($conn, $lateUser, (string) $lr['log_date'], $lr['punch_in'] ?? null) : 0;
     if ($lr['_late'] > 0) {
@@ -307,11 +340,11 @@ $csrf_token = generate_csrf_token();
                                     <tr>
                                         <td class="text-nowrap"><b><?php echo date('d M', strtotime($row['log_date'])); ?></b> <span class="text-muted small"><?php echo date('D', strtotime($row['log_date'])); ?></span></td>
                                         <?php if ((float) $row['is_leave'] >= 1): ?>
-                                            <td colspan="4"><span class="ui-pill amber"><i class="bi bi-calendar2-week"></i> On leave (approved)</span></td><td>—</td>
+                                            <td colspan="4"><span class="ui-pill amber"><i class="bi bi-calendar2-week"></i> <?php echo str_contains((string) $row['leave_reason'], 'claim approved') ? (str_contains((string) $row['leave_reason'], 'Medical') ? te('Medical leave (claim approved)') : te('Excused (claim approved)')) : te('On leave (approved)'); ?></span></td><td>—</td>
                                         <?php elseif (empty($row['punch_in'])): ?>
-                                            <td colspan="4"><span class="ui-pill red"><i class="bi bi-x-circle"></i> Absent<?php echo !empty($row['leave_reason']) ? ' · ' . ui_e(mb_substr((string) $row['leave_reason'], 0, 60)) : ''; ?></span></td><td>—</td>
+                                            <td colspan="4"><span class="ui-pill red"><i class="bi bi-x-circle"></i> <?php echo te('Absent'); ?><?php echo !empty($row['leave_reason']) && !str_starts_with((string) $row['leave_reason'], '[Auto absence]') ? ' · ' . ui_e(mb_substr((string) $row['leave_reason'], 0, 60)) : ''; ?></span><?php echo $claimCell((string) $row['log_date']); ?></td><td>—</td>
                                         <?php else: $mins = (int) $row['total_worked_minutes']; ?>
-                                            <td><span class="ui-pill <?php echo $row['_late'] > 0 ? 'red' : 'green'; ?>"><?php echo $tf($row['punch_in']); ?></span><?php echo $row['_late'] > 0 ? '<div class="late-txt">⏰ ' . (int) $row['_late'] . ' min late</div>' : ''; ?></td>
+                                            <td><span class="ui-pill <?php echo $row['_late'] > 0 ? 'red' : 'green'; ?>"><?php echo $tf($row['punch_in']); ?></span><?php echo $row['_late'] > 0 ? '<div class="late-txt">⏰ ' . (int) $row['_late'] . ' min late</div>' : ''; ?><?php echo $claimCell((string) $row['log_date']); ?></td>
                                             <td><?php echo $row['lunch_out'] ? '<span class="ui-pill gray">' . $tf($row['lunch_out']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                             <td><?php echo $row['lunch_in'] ? '<span class="ui-pill gray">' . $tf($row['lunch_in']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                             <td><?php echo $row['punch_out'] ? '<span class="ui-pill red">' . $tf($row['punch_out']) . '</span>' : '<span class="ui-pill amber">No OUT</span>'; ?></td>

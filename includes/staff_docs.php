@@ -103,6 +103,7 @@ function staff_docs_dir(int $userId): string
 function staff_doc_store_upload(array $file, int $userId, string $type): array
 {
     $types = staff_doc_types();
+    $types['medical'] = ['Medical certificate', 'Photo or PDF', true]; // penalty claims
     if (!isset($types[$type])) {
         return [null, 'Unknown document type.'];
     }

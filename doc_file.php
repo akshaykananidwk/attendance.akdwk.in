@@ -9,7 +9,11 @@ if (!isset($_SESSION['user_id']) || $id <= 0 || !registration_ready($conn)) {
     http_response_code(403);
     exit('Not allowed');
 }
-$st = $conn->prepare("SELECT * FROM staff_documents WHERE id = ? AND status <> 'replaced'");
+if (!empty($_GET['claim']) && function_exists('claims_ready') && claims_ready($conn)) { // medical certificate of a penalty claim
+    $st = $conn->prepare("SELECT id, user_id, company_id, 'medical' AS doc_type, file_name, mime FROM penalty_claims WHERE id = ? AND file_name IS NOT NULL");
+} else {
+    $st = $conn->prepare("SELECT * FROM staff_documents WHERE id = ? AND status <> 'replaced'");
+}
 $st->bind_param('i', $id);
 $st->execute();
 $d = $st->get_result()->fetch_assoc();

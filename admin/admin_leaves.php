@@ -7,6 +7,19 @@ $company_id = (int) get_company_id();
 $message = '';
 
 // Early punch-out approvals
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['claim_action']) && function_exists('claims_ready') && claims_ready($conn)) {
+    if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+        die('CSRF Token validation failed.');
+    }
+    if (!in_array($_SESSION['role'] ?? '', ['admin', 'manager', 'hr'], true)) {
+        $message = "<div class='alert alert-danger'>Not allowed.</div>";
+    } else {
+        $ok = $_POST['claim_action'] === 'approve';
+        $cErr = claim_decide($conn, (int) ($_POST['claim_id'] ?? 0), (int) get_company_id(), $ok, (int) $_SESSION['user_id'], (string) ($_POST['claim_note'] ?? ''));
+        $message = $cErr === '' ? "<div class='alert alert-success fw-semibold'>" . ($ok ? 'Claim approved — the penalty of that day is removed.' : 'Claim rejected — the penalty stays. The staff member can see your reason.') . '</div>'
+            : "<div class='alert alert-danger fw-semibold'>" . htmlspecialchars($cErr) . '</div>';
+    }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['early_action'])) {
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
         die('CSRF validation failed.');
@@ -153,8 +166,65 @@ $csrf = generate_csrf_token();
     <div class="row g-0">
         <?php require_once __DIR__ . '/../includes/saas_sidebar_admin.php'; ?>
         <div class="col-md-10 main-content p-4">
-            <?php echo ui_hero('Approvals', 'Early punch-out requests and leave requests from staff.', 'bi-calendar2-check', 'clipboard'); ?>
+            <?php echo ui_hero('Approvals', 'Penalty claims, early punch-out requests and leave requests from staff.', 'bi-calendar2-check', 'clipboard'); ?>
             <?php echo $message; ?>
+
+            <?php
+            $claims_pending = $claims_done = [];
+            if (function_exists('claims_ready') && claims_ready($conn)) {
+                $cidC = (int) get_company_id();
+                $claims_pending = $conn->query("SELECT c.*, u.name FROM penalty_claims c JOIN users u ON u.id = c.user_id WHERE c.company_id = {$cidC} AND c.status = 'pending' ORDER BY c.created_at")->fetch_all(MYSQLI_ASSOC);
+                $claims_done = $conn->query("SELECT c.*, u.name FROM penalty_claims c JOIN users u ON u.id = c.user_id WHERE c.company_id = {$cidC} AND c.status <> 'pending' ORDER BY c.reviewed_at DESC LIMIT 20")->fetch_all(MYSQLI_ASSOC);
+            }
+            ?>
+            <div class="ui-panel mb-3" id="claimsPanel">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="ui-panel-title"><i class="bi bi-file-earmark-medical"></i> Penalty claims (medical / reason)</h5>
+                    <span class="ui-pill <?php echo $claims_pending ? 'solid-amber' : 'gray'; ?>"><?php echo count($claims_pending); ?> pending</span>
+                </div>
+                <p class="small text-muted mb-2">Staff ask to remove an automatic penalty (absence / late) with a medical certificate or a reason. Approve → that day's penalty is removed and will not come back. Reject → the penalty stays; write why.</p>
+                <?php if (!$claims_pending): ?>
+                    <div class="text-muted small py-2">No pending claims. ✅</div>
+                <?php else: ?>
+                <div class="table-responsive"><table class="ui-table ui-cards-sm">
+                    <thead><tr><th>Staff</th><th>Day</th><th>Penalty</th><th>Claim</th><th>Document</th><th class="text-center">Decision</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($claims_pending as $c):
+                        $cp = payroll_month($conn, (int) $c['user_id'], (int) substr($c['claim_date'], 0, 4), (int) substr($c['claim_date'], 5, 2));
+                        $cAmt = (float) $c['penalty_days'] * (float) ($cp['day_value'] ?? 0);
+                        $isImg = str_starts_with((string) $c['mime'], 'image/'); ?>
+                        <tr>
+                            <td><div class="d-flex align-items-center gap-2"><?php echo ui_avatar((string) $c['name'], 'sm'); ?><b><?php echo ui_e($c['name']); ?></b></div><div class="small text-muted"><?php echo date('d M, h:i A', strtotime($c['created_at'])); ?></div></td>
+                            <td><?php echo date('d M Y', strtotime($c['claim_date'])); ?><div class="small text-muted"><?php echo date('l', strtotime($c['claim_date'])); ?></div></td>
+                            <td><span class="ui-pill red"><?php echo (float) $c['penalty_days']; ?> day(s)</span><div class="small text-danger fw-semibold">−₹<?php echo number_format($cAmt, 2); ?></div></td>
+                            <td><span class="ui-pill <?php echo $c['claim_type'] === 'medical' ? 'blue' : 'gray'; ?>"><?php echo $c['claim_type'] === 'medical' ? '🏥 Medical' : '📝 Reason'; ?></span><div class="small mt-1"><?php echo ui_e($c['reason']); ?></div></td>
+                            <td><?php if ($c['file_name']): ?><a href="../doc_file.php?claim=1&amp;id=<?php echo (int) $c['id']; ?>" target="_blank" rel="noopener"><?php if ($isImg): ?><img src="../doc_file.php?claim=1&amp;id=<?php echo (int) $c['id']; ?>" alt="Medical certificate of <?php echo ui_e($c['name']); ?>" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--ui-border)"><?php else: ?><i class="bi bi-file-earmark-pdf fs-3"></i><?php endif; ?><div class="small">Open</div></a><?php else: ?><span class="text-muted small">No file</span><?php endif; ?></td>
+                            <td class="text-center">
+                                <form method="post" class="d-flex gap-1 justify-content-center flex-wrap">
+                                    <input type="hidden" name="csrf_token" value="<?php echo ui_e(generate_csrf_token()); ?>">
+                                    <input type="hidden" name="claim_id" value="<?php echo (int) $c['id']; ?>">
+                                    <input type="text" name="claim_note" class="form-control form-control-sm" placeholder="Note / reason to reject" aria-label="Note" style="max-width:180px">
+                                    <button name="claim_action" value="approve" class="btn btn-sm btn-success fw-bold"><i class="bi bi-check-lg"></i> Approve</button>
+                                    <button name="claim_action" value="reject" class="btn btn-sm btn-outline-danger fw-bold"><i class="bi bi-x-lg"></i> Reject</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+                <?php endif; ?>
+                <?php if ($claims_done): ?>
+                <details class="mt-2"><summary class="small fw-semibold">Recent claim decisions</summary>
+                    <div class="table-responsive mt-2"><table class="ui-table ui-cards-sm">
+                        <thead><tr><th>Staff</th><th>Day</th><th>Claim</th><th>Status</th><th>Note</th></tr></thead><tbody>
+                        <?php foreach ($claims_done as $c): ?>
+                            <tr><td><?php echo ui_e($c['name']); ?></td><td><?php echo date('d M', strtotime($c['claim_date'])); ?></td><td class="small"><?php echo ui_e(mb_substr((string) $c['reason'], 0, 60)); ?><?php if ($c['file_name']): ?> · <a href="../doc_file.php?claim=1&amp;id=<?php echo (int) $c['id']; ?>" target="_blank" rel="noopener">file</a><?php endif; ?></td>
+                                <td><?php echo $c['status'] === 'approved' ? '<span class="ui-pill green">Approved</span>' : '<span class="ui-pill red">Rejected</span>'; ?></td><td><?php echo ui_e($c['admin_note'] ?: '—'); ?></td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table></div>
+                </details>
+                <?php endif; ?>
+            </div>
 
             <div class="ui-panel mb-3">
                 <div class="d-flex justify-content-between align-items-center mb-2">

@@ -229,6 +229,9 @@ function attendance_process_noon_absence(mysqli $conn, string $date, ?int $compa
             if (attendance_staff_on_leave($conn, $uid, $date)) {
                 continue;
             }
+            if (function_exists('attendance_penalty_exempt') && attendance_penalty_exempt($conn, $uid, $date)) {
+                continue; // claim approved for this day
+            }
             if (attendance_staff_has_punch($conn, $uid, $date)) {
                 attendance_apply_late_after_punch($conn, $uid, $date); // came (maybe late) → never "absent"
                 continue;
@@ -292,6 +295,9 @@ function attendance_apply_late_after_punch(mysqli $conn, int $userId, string $da
     $u = payroll_user($conn, $userId);
     if (!$u || !attendance_penalty_applies($u, $date) || attendance_staff_on_leave($conn, $userId, $date)) {
         return;
+    }
+    if (function_exists('attendance_penalty_exempt') && attendance_penalty_exempt($conn, $userId, $date)) {
+        return; // admin approved a claim for this day
     }
     $st = $conn->prepare("SELECT id, punch_in, leave_reason FROM attendance_logs WHERE user_id = ? AND log_date = ? AND punch_in IS NOT NULL AND punch_in <> '' ORDER BY id LIMIT 1");
     $st->bind_param('is', $userId, $date);
@@ -372,6 +378,7 @@ function attendance_process_late_penalty(mysqli $conn, string $date, ?int $compa
         
         if (!attendance_penalty_applies($u, $date)) continue;
         if (attendance_staff_on_leave($conn, $uid, $date)) continue;
+        if (function_exists('attendance_penalty_exempt') && attendance_penalty_exempt($conn, $uid, $date)) continue;
         
         $stmt_chk = $conn->prepare("SELECT punch_in, is_leave FROM attendance_logs WHERE user_id=? AND log_date=? ORDER BY id LIMIT 1");
         $stmt_chk->bind_param("is", $uid, $date);

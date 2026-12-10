@@ -343,6 +343,7 @@ require_once __DIR__ . '/includes/staff_docs.php';
 require_once __DIR__ . '/includes/i18n.php';
 require_once __DIR__ . '/includes/office_rules.php';
 require_once __DIR__ . '/includes/cost_report.php';
+require_once __DIR__ . '/includes/penalty_claims.php';
 require_once __DIR__ . '/includes/ui.php';
 require_once __DIR__ . '/includes/leave_policy.php';
 require_once __DIR__ . '/includes/attendance_automation.php';
