@@ -121,7 +121,7 @@ function money($v): string
                         <div class="input-group"><input type="number" step="0.25" min="0" name="penalty_late_days" class="form-control" value="<?php echo (float) $set['penalty_late_days']; ?>"><span class="input-group-text">days</span></div></div>
                     <div class="col-md-2"><label class="form-label small fw-bold">Late after shift +</label>
                         <div class="input-group"><input type="number" min="0" name="late_grace_minutes" class="form-control" value="<?php echo (int) $set['late_grace_minutes']; ?>"><span class="input-group-text">min</span></div></div>
-                    <div class="col-md-2"><label class="form-label small fw-bold">Hourly staff: 1 day =</label>
+                    <div class="col-md-2"><label class="form-label small fw-bold" title="Used only when a staff member has no shift end time and no attendance yet this month">Hourly: standard day</label>
                         <div class="input-group"><input type="number" step="0.5" min="1" name="hourly_day_hours" class="form-control" value="<?php echo (float) $set['hourly_day_hours']; ?>"><span class="input-group-text">hrs</span></div></div>
                     <div class="col-md-1"><button name="save_rules" class="btn btn-primary w-100">Save</button></div>
                 </form>
@@ -129,6 +129,7 @@ function money($v): string
                     <li><b>Monthly salary</b> = rate ÷ days in month × (present days + paid weekly-off days). Full month present = full salary.</li>
                     <li><b>Hourly salary</b> = worked hours × rate. Weekly off is unpaid but never penalised.</li>
                     <li><b>Rate</b> = custom month rate (Staff → custom rate) → otherwise base rate + optional "auto increment per month" (default ₹0).</li>
+                    <li><b>Penalty amount</b> = penalty days × one day's pay. Monthly staff: one day = salary ÷ days in that month. Hourly staff: one day = their <b>regular hours</b> × rate (shift start → end; if no end time, their average hours per worked day that month; otherwise the standard day). Late punch = ½ day, full-day absence = 2 days.</li>
                     <li><b>Auto penalties</b> only for "Self punch" staff, never on their weekly off or before joining date; an absence replaces that day's late penalty (no double penalty).</li>
                     <li>Penalties stay deducted in later months' opening balance (old system gave them back next month).</li>
                 </ul>
@@ -154,7 +155,7 @@ function money($v): string
                             <td><?php echo money($p['rate']); ?><div class="text-muted small-num"><?php echo htmlspecialchars($p['rate_source']); ?></div></td>
                             <td><?php echo (int) $p['days_present']; ?> present<?php echo $p['paid_off_days'] ? ' + ' . (int) $p['paid_off_days'] . ' off' : ''; ?><div class="text-muted small-num"><?php echo $p['hours']; ?> h</div></td>
                             <td><?php echo money($p['gross']); ?></td>
-                            <td class="text-danger"><?php echo $p['penalty_amount'] > 0 ? '−' . money($p['penalty_amount']) . '<div class="small-num">' . (float) $p['penalty_days'] . ' day × ' . money($p['day_value']) . '</div>' : '—'; ?></td>
+                            <td class="text-danger"><?php echo $p['penalty_amount'] > 0 ? '−' . money($p['penalty_amount']) . '<div class="small-num">' . (float) $p['penalty_days'] . ' day × ' . money($p['day_value']) . '</div><div class="small-num text-muted">' . htmlspecialchars((string) ($p['day_basis'] ?? '')) . '</div>' : '—'; ?></td>
                             <td><?php echo money($p['opening_balance']); ?></td>
                             <td class="small-num"><?php echo '−' . money($p['month_upad'] + $p['subsequent_upad']) . ' / +' . money($p['month_jama'] + $p['subsequent_jama']); ?></td>
                             <td class="fw-bold"><?php echo money($p['net']); ?><?php if ($changed): ?><div class="small-num text-warning-emphasis">diff <?php echo ($p['net'] - $o['net'] >= 0 ? '+' : '') . number_format($p['net'] - $o['net'], 2); ?></div><?php endif; ?></td>

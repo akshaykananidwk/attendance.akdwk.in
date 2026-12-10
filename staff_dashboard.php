@@ -284,7 +284,7 @@ $csrf_token = generate_csrf_token();
                     <div class="col-6 col-md"><div class="p-3 rounded-4 border h-100"><div class="small text-muted fw-semibold"><i class="bi bi-exclamation-octagon"></i> Penalties</div>
                         <div class="fw-bold <?php echo $penalty_amount > 0 ? 'text-danger' : 'text-muted'; ?>">
                             <?php if ($resignation_withhold): ?>Rule 13 (no notice)<br>−₹<?php echo number_format($penalty_amount, 2); ?>
-                            <?php elseif ($penalty_days > 0): ?><?php echo (float) $penalty_days; ?> day(s)<br>−₹<?php echo number_format($penalty_amount, 2); ?>
+                            <?php elseif ($penalty_days > 0): ?><?php echo (float) $penalty_days; ?> day(s)<br>−₹<?php echo number_format($penalty_amount, 2); ?><div class="small text-muted fw-normal">1 day = ₹<?php echo number_format((float) $P['day_value'], 2); ?></div>
                             <?php else: ?>₹0.00<?php endif; ?>
                         </div></div></div>
                     <?php if (!empty($P['user']['travel_enabled']) || ($P['travel_amount'] ?? 0) > 0): ?>

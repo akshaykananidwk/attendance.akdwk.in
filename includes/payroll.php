@@ -12,7 +12,8 @@
  *    A weekly off is paid only when the staff worked at least one day within 6 days before/after it
  *    (so a whole month absent does not earn paid Sundays).
  *  - Hourly salary: worked minutes ÷ 60 × rate (weekly off = unpaid, but never a penalty).
- *  - Penalty day value: monthly = rate ÷ days-in-month; hourly = rate × settings.hourly_day_hours.
+ *  - Penalty day value: monthly = rate ÷ days-in-month; hourly = rate × the person's regular hours per day
+ *    (shift length → their average hours that month → settings.hourly_day_hours).
  *  - Penalties are part of the month's earnings, so they also stay deducted in later opening balances.
  *  - "[Invalid:" marked rows are never paid (same rule everywhere).
  *
@@ -191,15 +192,24 @@ function payroll_month(mysqli $conn, int $userId, int $year, int $month): array
         }
     }
 
+    $regularHours = null;
     if ($user['salary_type'] === 'hourly') {
         $gross = ($mins / 60) * $rate;
-        $dayValue = $rate * ($legacy ? 8.0 : (float) $set['hourly_day_hours']);
+        if ($legacy) {
+            [$regularHours, $dayBasis] = [8.0, '8 h (old rules)'];
+        } else {
+            [$regularHours, $dayBasis] = payroll_regular_hours($user, $mins, $present, (float) $set['hourly_day_hours']);
+        }
+        $dayValue = $rate * $regularHours;
+        $dayBasis = rtrim(rtrim(number_format($regularHours, 2), '0'), '.') . ' h × ₹' . rtrim(rtrim(number_format($rate, 2), '0'), '.') . '/h — ' . $dayBasis;
     } elseif ($legacy) {
         $gross = ($rate / 30) * $present;
         $dayValue = $rate / 30;
+        $dayBasis = '₹' . number_format($rate, 0) . ' ÷ 30 (old rules)';
     } else {
         $gross = min($rate, ($rate / $dim) * ($present + $paidOff));
         $dayValue = $rate / $dim;
+        $dayBasis = '₹' . number_format($rate, 0) . ' ÷ ' . $dim . ' days';
     }
 
     $penaltyDays = salary_penalty_day_deductions($conn, $userId, sprintf('%02d', $month), (string) $year);
@@ -225,6 +235,9 @@ function payroll_month(mysqli $conn, int $userId, int $year, int $month): array
         'leave_days' => (int) ($a['leaves'] ?? 0),
         'gross' => round($gross, 2),
         'day_value' => round($dayValue, 2),
+        'day_basis' => $dayBasis,
+        'regular_hours' => $regularHours,
+        'penalty_full' => round($penaltyDays * $dayValue, 2),
         'penalty_days' => $penaltyDays,
         'penalty_amount' => round($penaltyAmount, 2),
         'resignation_withhold' => $withhold,
@@ -235,6 +248,34 @@ function payroll_month(mysqli $conn, int $userId, int $year, int $month): array
         'earned' => round($gross - ($legacy ? 0.0 : $penaltyAmount) + $travel['amount'], 2),
         'earned_display' => round($gross - $penaltyAmount + $travel['amount'], 2),
     ];
+}
+
+/**
+ * Regular working hours per day of an hourly staff member (value of one penalty day = these hours × rate):
+ * shift length when start and end are saved → average hours per day worked that month → payroll default.
+ * @return array{0: float, 1: string} [hours, where it came from]
+ */
+function payroll_regular_hours(array $user, int $monthMinutes, int $presentDays, float $default): array
+{
+    $s = (string) ($user['shift_start_time'] ?? '');
+    $e = (string) ($user['shift_end_time'] ?? '');
+    if ($s !== '' && $e !== '' && $s !== '00:00:00' && $e !== $s) {
+        $h = (strtotime("2000-01-01 $e") - strtotime("2000-01-01 $s")) / 3600;
+        if ($h <= 0) {
+            $h += 24;
+        }
+        if ($h >= 2 && $h <= 16) {
+            return [round($h, 2), 'shift ' . date('h:i A', strtotime("2000-01-01 $s")) . '–' . date('h:i A', strtotime("2000-01-01 $e"))];
+        }
+    }
+    if ($presentDays >= 1) {
+        $avg = $monthMinutes / 60 / $presentDays;
+        if ($avg >= 2 && $avg <= 16) {
+            return [round($avg, 2), 'average of ' . $presentDays . ' worked day(s) this month'];
+        }
+    }
+
+    return [$default, 'standard day (payroll rules)'];
 }
 
 /** Upad / Jama totals between two dates (inclusive). */

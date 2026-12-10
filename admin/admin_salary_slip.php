@@ -60,6 +60,8 @@ if ($selected_user != '') {
         'travel_km' => $P['travel_km'] ?? 0,
         'travel_amount' => $P['travel_amount'] ?? 0,
         'day_value' => $P['day_value'],
+        'day_basis' => $P['day_basis'] ?? '',
+        'penalty_full' => $P['penalty_full'] ?? $P['penalty_amount'],
         'resignation_withhold' => $P['resignation_withhold'],
         'opening_balance' => $P['opening_balance'],
         'month_upad' => $P['month_upad'],
@@ -226,7 +228,9 @@ if ($selected_user != '') {
                                 <?php if ($slip_data['resignation_withhold']): ?>
                                 <small class="text-danger">Resignation Rule 13</small>
                                 <?php else: ?>
-                                <small class="text-danger"><?= (float) $slip_data['penalty_days'] ?> day(s) × ₹<?= number_format($slip_data['day_value'], 2) ?></small>
+                                <small class="text-danger"><?= (float) $slip_data['penalty_days'] ?> day(s) × ₹<?= number_format($slip_data['day_value'], 2) ?> per day</small>
+                                <?php if ($slip_data['day_basis'] !== ''): ?><br><small class="text-muted">1 day = <?= htmlspecialchars($slip_data['day_basis']) ?></small><?php endif; ?>
+                                <?php if ($slip_data['penalty_full'] > $slip_data['penalty_amount'] + 0.01 && !$slip_data['resignation_withhold']): ?><br><small class="text-muted">(₹<?= number_format($slip_data['penalty_full'], 2) ?> limited to this month's earnings)</small><?php endif; ?>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end text-danger fw-bold">- ₹<?=number_format($slip_data['penalty_amount'], 2)?></td>
