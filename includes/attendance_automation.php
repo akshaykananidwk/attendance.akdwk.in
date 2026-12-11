@@ -167,6 +167,11 @@ function attendance_apply_auto_absence_penalty(
             $stmt->bind_param('iissds', $userId, $companyId, $date, $ptype, $deduct, $reasonFull);
             $stmt->execute();
             $stmt->close();
+            $au = payroll_user($conn, $userId);
+            if ($au && !empty($au['phone_number']) && $date === date('Y-m-d') && function_exists('sendWhatsAppDirectMessage')) {
+                sendWhatsAppDirectMessage((string) $au['phone_number'], "❌ *Absent today*\n\nHello {$au['name']},\nઆજે તમારું પંચ ઇન થયું નથી, એટલે *" . rtrim(rtrim(number_format($deduct, 2), '0'), '.') . " દિવસ* ની ગેરહાજરી પેનલ્ટી લાગી છે.\n"
+                    . 'આવી જાઓ તો પંચ ઇન કરો — તો તે અડધા દિવસમાં બદલાઈ જશે.' . '\n\n📄 મેડિકલ કે બીજું કારણ હોય તો *આજે રાત 11:59 PM સુધી* app માં (Penalties → Claim) સર્ટિફિકેટ / કારણ મોકલો. તે પછી claim નહીં થાય.');
+            }
         } else {
             $chk->close();
         }
@@ -343,7 +348,7 @@ function attendance_apply_late_after_punch(mysqli $conn, int $userId, string $da
             if ($notify && $phone !== '') {
                 sendWhatsAppDirectMessage($phone, "⚠️ *Penalty Notice* ⚠️\n\nHello {$u['name']},\n"
                     . ($hadAbsence ? "તમે આજે {$punch} એ પંચ ઇન કર્યું, એટલે 2 દિવસની ગેરહાજરીની પેનલ્ટી રદ કરી છે.\n" : '')
-                    . 'તમારા સમય (' . date('h:i A', $shift) . ') ના ' . (int) $pset['late_grace_minutes'] . " મિનિટ પછી પંચ ઇન થયું છે, એટલે *Half Day* ની પેનલ્ટી લાગી છે.\n\nજો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.");
+                    . 'તમારા સમય (' . date('h:i A', $shift) . ') ના ' . (int) $pset['late_grace_minutes'] . " મિનિટ પછી પંચ ઇન થયું છે, એટલે *Half Day* ની પેનલ્ટી લાગી છે.\n\nજો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.\n\n📄 મેડિકલ કે બીજું કારણ હોય તો *આજે રાત 11:59 PM સુધી* app માં (Penalties → Claim) સર્ટિફિકેટ / કારણ મોકલો. તે પછી claim નહીં થાય.");
             }
         }
     } elseif ($hadAbsence && $notify && $phone !== '') {
@@ -416,7 +421,7 @@ function attendance_process_late_penalty(mysqli $conn, string $date, ?int $compa
                      . "Hello {$u['name']},\n"
                      . "તમે તમારા નિર્ધારિત સમય (" . date('h:i A', strtotime($u['shift_start_time'])) . ") ના " . (int) payroll_settings($conn)['late_grace_minutes'] . " મિનિટ પછી પણ પંચિંગ કર્યું નથી.\n"
                      . "તેથી તમને *Half Day* ની પેનલ્ટી લગાવવામાં આવી છે.\n\n"
-                     . "જો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.";
+                     . "જો કોઈ કારણ હોય તો એડમિનનો સંપર્ક કરો.\n\n📄 મેડિકલ કે બીજું કારણ હોય તો *આજે રાત 11:59 PM સુધી* app માં (Penalties → Claim) સર્ટિફિકેટ / કારણ મોકલો. તે પછી claim નહીં થાય.";
                 sendWhatsAppDirectMessage($u['phone_number'], $msg);
             }
         }

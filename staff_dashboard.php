@@ -77,12 +77,15 @@ $claimCell = static function (string $date) use ($penByDate, $claimByDate): stri
     if (!isset($penByDate[$date])) {
         return '';
     }
-    $old = $date < date('Y-m-d', strtotime('-' . CLAIM_MAX_DAYS . ' days'));
+    $old = !claim_open($date); // claims only on the same day, until 11:59 PM
     $h = '<div class="small text-danger fw-semibold mt-1">' . te('Penalty') . ': ' . (float) $penByDate[$date] . ' ' . te('day(s)') . '</div>';
     if ($c && $c['status'] === 'rejected') {
         $h .= '<a href="staff_claim.php?date=' . $date . '" class="ui-pill red text-decoration-none">❌ ' . te('Claim rejected — see reason') . '</a>';
     } elseif (!$old) {
-        $h .= '<a href="staff_claim.php?date=' . $date . '" class="btn btn-sm btn-outline-primary fw-bold mt-1"><i class="bi bi-file-earmark-medical"></i> ' . te('Claim / medical certificate') . '</a>';
+        $h .= '<a href="staff_claim.php?date=' . $date . '" class="btn btn-sm btn-outline-primary fw-bold mt-1"><i class="bi bi-file-earmark-medical"></i> ' . te('Claim / medical certificate') . '</a>'
+            . '<div class="small text-danger mt-1">⏰ ' . te('Claim only until {time} tonight', ['time' => date('h:i A', claim_deadline_ts($date))]) . '</div>';
+    } elseif (!$c) {
+        $h .= '<div class="small text-muted mt-1"><i class="bi bi-lock"></i> ' . te('Claim time over — penalty stays') . '</div>';
     }
 
     return $h;
@@ -314,12 +317,12 @@ $csrf_token = generate_csrf_token();
                             <?php if ($subsequent_upad > 0) echo "<div class='text-danger small'>−₹" . number_format($subsequent_upad, 2) . ' later Upad</div>'; ?>
                             <?php if ($month_jama == 0 && $month_upad == 0 && $subsequent_jama == 0 && $subsequent_upad == 0) echo "<span class='text-muted'>₹0.00</span>"; ?>
                         </div></div></div>
-                    <div class="col-6 col-md"><div class="p-3 rounded-4 border h-100"><div class="small text-muted fw-semibold"><i class="bi bi-exclamation-octagon"></i> Penalties</div>
+                    <div class="col-6 col-md"><a href="staff_penalties.php?month=<?php echo (int) $current_month; ?>&amp;year=<?php echo (int) $current_year; ?>" class="text-decoration-none text-body d-block h-100" aria-label="See all penalties"><div class="p-3 rounded-4 border h-100 ui-tap"><div class="small text-muted fw-semibold"><i class="bi bi-exclamation-octagon"></i> Penalties <i class="bi bi-chevron-right small"></i></div>
                         <div class="fw-bold <?php echo $penalty_amount > 0 ? 'text-danger' : 'text-muted'; ?>">
                             <?php if ($resignation_withhold): ?>Rule 13 (no notice)<br>−₹<?php echo number_format($penalty_amount, 2); ?>
                             <?php elseif ($penalty_days > 0): ?><?php echo (float) $penalty_days; ?> day(s)<br>−₹<?php echo number_format($penalty_amount, 2); ?><div class="small text-muted fw-normal">1 day = ₹<?php echo number_format((float) $P['day_value'], 2); ?></div>
                             <?php else: ?>₹0.00<?php endif; ?>
-                        </div></div></div>
+                        </div></div></a></div>
                     <?php if (!empty($P['user']['travel_enabled']) || ($P['travel_amount'] ?? 0) > 0): ?>
                     <div class="col-6 col-md"><a href="staff_travel.php" class="text-decoration-none"><div class="p-3 rounded-4 border h-100"><div class="small text-muted fw-semibold"><i class="bi bi-bicycle"></i> Bike / Petrol</div>
                         <div class="fw-bold text-success">+₹<?php echo number_format((float) ($P['travel_amount'] ?? 0), 2); ?></div><div class="small text-muted"><?php echo number_format((float) ($P['travel_km'] ?? 0), 1); ?> km · <?php echo (int) ($P['travel_trips'] ?? 0); ?> trip(s)</div></div></a></div>

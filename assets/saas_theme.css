@@ -788,3 +788,5 @@ h5, .h5 { font-size: 1rem; } h4, .h4 { font-size: 1.12rem; } h3, .h3 { font-size
 .i18n-light a { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .45); }
 .i18n-light a.on { background: #fff; color: #0b1d4a !important; border-color: #fff; }
 .ui-lang-menu .dropdown-item.on { font-weight: 800; color: #1d4fd8; }
+.ui-tap { transition: border-color .15s, box-shadow .15s; cursor: pointer; }
+a:hover > .ui-tap, a:focus-visible > .ui-tap { border-color: #1d4fd8 !important; box-shadow: 0 0 0 3px rgba(29, 79, 216, .12); }

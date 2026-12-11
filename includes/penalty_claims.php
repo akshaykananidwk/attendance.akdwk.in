@@ -5,7 +5,50 @@
  * automatic check never adds them again; rejects → the penalty stays and the staff member sees why.
  */
 
-const CLAIM_MAX_DAYS = 15; // a claim can be made for penalties of the last 15 days
+const CLAIM_MAX_DAYS = 15; // kept for older code; the real limit is claim_deadline_ts()
+
+/** A claim (medical certificate / reason) can be sent only until 11:59:59 PM of the penalty day. */
+function claim_deadline_ts(string $date): int
+{
+    return (int) strtotime($date . ' 23:59:59');
+}
+
+function claim_open(string $date): bool
+{
+    return time() <= claim_deadline_ts($date);
+}
+
+function penalty_type_label(string $type): string
+{
+    return [
+        'auto_absence_noon' => 'Full-day absence', 'late_punch' => 'Late punch', 'charger_switch' => 'Charger switch not OFF',
+        'social_media' => 'Games / social media', 'half_day' => 'Half day', 'double_absence' => 'Double absence', 'custom' => 'Other penalty',
+    ][$type] ?? ucfirst(str_replace('_', ' ', $type));
+}
+
+/** All penalties of a month for one staff member, newest first, with ₹ and claim status. */
+function staff_month_penalties(mysqli $conn, int $userId, int $year, int $month): array
+{
+    $from = sprintf('%04d-%02d-01', $year, $month);
+    $to = date('Y-m-t', strtotime($from));
+    $st = $conn->prepare('SELECT id, penalty_date, penalty_type, deduction_days, reason, created_by FROM staff_penalties WHERE user_id = ? AND penalty_date BETWEEN ? AND ? ORDER BY penalty_date DESC, id DESC');
+    $st->bind_param('iss', $userId, $from, $to);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    $claims = claims_for_month($conn, $userId, $from, $to);
+    $P = payroll_month($conn, $userId, $year, $month);
+    $dv = (float) ($P['day_value'] ?? 0);
+    foreach ($rows as &$r) {
+        $r['amount'] = round((float) $r['deduction_days'] * $dv, 2);
+        $r['auto'] = (int) $r['created_by'] === 0 && in_array($r['penalty_type'], ['auto_absence_noon', 'late_punch'], true);
+        $r['claim'] = $claims[$r['penalty_date']] ?? null;
+        $r['claim_open'] = $r['auto'] && claim_open($r['penalty_date']);
+    }
+    unset($r);
+
+    return ['rows' => $rows, 'day_value' => $dv, 'day_basis' => (string) ($P['day_basis'] ?? ''), 'charged' => (float) ($P['penalty_amount'] ?? 0)];
+}
 
 function claims_ready(mysqli $conn): bool
 {
@@ -83,8 +126,11 @@ function claim_can_submit(mysqli $conn, int $userId, string $date): string
     if (!claims_ready($conn)) {
         return 'Claims are being set up. Ask the admin to run the update.';
     }
-    if (!v_date($date) || $date > date('Y-m-d') || $date < date('Y-m-d', strtotime('-' . CLAIM_MAX_DAYS . ' days'))) {
-        return 'A claim can be made only for the last ' . CLAIM_MAX_DAYS . ' days.';
+    if (!v_date($date) || $date > date('Y-m-d')) {
+        return 'This date is not valid.';
+    }
+    if (!claim_open($date)) {
+        return 'The time to claim is over. A claim had to be sent on the same day, before 11:59 PM. The penalty stays.';
     }
     if (!claim_day_penalties($conn, $userId, $date)) {
         return 'There is no automatic penalty on this day.';

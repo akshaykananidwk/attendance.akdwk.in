@@ -896,4 +896,19 @@ return [
     'Medical leave (claim approved)' => ['મેડિકલ રજા (claim મંજૂર)', 'मेडिकल छुट्टी (claim मंज़ूर)'],
     'Excused (claim approved)' => ['માફ (claim મંજૂર)', 'माफ़ (claim मंज़ूर)'],
     'On leave (approved)' => ['રજા પર (મંજૂર)', 'छुट्टी पर (मंज़ूर)'],
+
+    // ---------- penalties list / claim deadline ----------
+    'My penalties' => ['મારી પેનલ્ટી', 'मेरे जुर्माने'],
+    'Total this month' => ['આ મહિને કુલ', 'इस महीने कुल'],
+    'For a late punch or absence you can send a medical certificate or reason on the same day only, until 11:59 PM. After that the penalty stays.' => ['મોડા પંચ કે ગેરહાજરી માટે મેડિકલ સર્ટિફિકેટ કે કારણ ફક્ત તે જ દિવસે, રાત 11:59 સુધી મોકલી શકાય. પછી પેનલ્ટી રહેશે.', 'देर से पंच या गैरहाज़िरी के लिए मेडिकल सर्टिफिकेट या कारण सिर्फ़ उसी दिन, रात 11:59 तक भेज सकते हैं। उसके बाद जुर्माना रहेगा।'],
+    'No penalties this month.' => ['આ મહિને કોઈ પેનલ્ટી નથી.', 'इस महीने कोई जुर्माना नहीं।'],
+    'added by admin' => ['એડમિને લગાવી', 'एडमिन ने लगाया'],
+    'Claim only until {time} tonight' => ['Claim ફક્ત આજે રાત {time} સુધી', 'Claim सिर्फ़ आज रात {time} तक'],
+    'Claim time over — penalty stays' => ['Claim નો સમય પૂરો — પેનલ્ટી રહેશે', 'Claim का समय खत्म — जुर्माना रहेगा'],
+    'The time to claim is over. A claim had to be sent on the same day, before 11:59 PM. The penalty stays.' => ['Claim નો સમય પૂરો થઈ ગયો છે. Claim તે જ દિવસે રાત 11:59 પહેલાં મોકલવાનો હતો. પેનલ્ટી રહેશે.', 'Claim का समय खत्म हो गया है। Claim उसी दिन रात 11:59 से पहले भेजना था। जुर्माना रहेगा।'],
+    'This date is not valid.' => ['આ તારીખ ખોટી છે.', 'यह तारीख गलत है।'],
+    'Other penalty' => ['બીજી પેનલ્ટી', 'अन्य जुर्माना'],
+    'Charger switch not OFF' => ['ચાર્જરની સ્વીચ બંધ નહીં', 'चार्जर का स्विच बंद नहीं'],
+    'Games / social media' => ['ગેમ / સોશિયલ મીડિયા', 'गेम / सोशल मीडिया'],
+    'Double absence' => ['બમણી ગેરહાજરી', 'दुगनी गैरहाज़िरी'],
 ];
