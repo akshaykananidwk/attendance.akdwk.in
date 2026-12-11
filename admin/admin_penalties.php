@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_penalty'])) {
         'Date is not valid.' => v_date($_POST['penalty_date'] ?? ''),
         'Write a reason.' => trim((string) ($_POST['reason'] ?? '')) !== '',
         'Custom days must be between 0.25 and 5.' => ($_POST['penalty_type'] ?? '') !== 'custom' || v_amount($_POST['deduction_days'] ?? '', 0.25, 5),
+        '"To date" must be after the date and within 31 days.' => ($_POST['penalty_to'] ?? '') === '' || (v_date($_POST['penalty_to']) && $_POST['penalty_to'] >= ($_POST['penalty_date'] ?? '') && (strtotime($_POST['penalty_to']) - strtotime((string) ($_POST['penalty_date'] ?? ''))) <= 31 * 86400),
     ], 'add_penalty');
     if ($vMsg !== '') {
         $message = ($message ?? '') . $vMsg;
@@ -25,31 +26,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_penalty'])) {
     }
     $user_id = (int) ($_POST['user_id'] ?? 0);
     $penalty_date = $_POST['penalty_date'] ?? date('Y-m-d');
+    $penalty_to = (string) ($_POST['penalty_to'] ?? '') !== '' ? (string) $_POST['penalty_to'] : $penalty_date;
     $penalty_type = $_POST['penalty_type'] ?? 'half_day';
     $deduction_days = (float) ($_POST['deduction_days'] ?? 0.5);
     $reason = trim($_POST['reason'] ?? '');
+    $notCounted = !empty($_POST['not_counted']); // this day's attendance is not counted (no hours / no pay)
 
     $map = [
         'charger_switch' => 0.5,
         'social_media' => 0.5,
         'half_day' => 0.5,
         'double_absence' => 2.0,
+        'outside_punch' => 0.5,
         'custom' => $deduction_days,
     ];
     $deduction_days = $map[$penalty_type] ?? 0.5;
 
     if ($user_id > 0 && $reason !== '' && salary_table_exists($conn, 'staff_penalties')) {
-        $stmt = $conn->prepare(
-            'INSERT INTO staff_penalties (user_id, company_id, penalty_date, penalty_type, deduction_days, reason, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
-        );
         $admin_id = (int) $_SESSION['user_id'];
-        $stmt->bind_param('iissdsi', $user_id, $company_id, $penalty_date, $penalty_type, $deduction_days, $reason, $admin_id);
-        if ($stmt->execute()) {
-            write_audit_log($conn, 'penalty.add', "user=$user_id days=$deduction_days type=$penalty_type");
-            $message = "<div class='alert alert-success'>Penalty recorded.</div>";
+        $added = 0;
+        $marked = 0;
+        for ($d = strtotime($penalty_date); $d <= strtotime($penalty_to); $d = strtotime('+1 day', $d)) {
+            $day = date('Y-m-d', $d);
+            $stmt = $conn->prepare(
+                'INSERT INTO staff_penalties (user_id, company_id, penalty_date, penalty_type, deduction_days, reason, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->bind_param('iissdsi', $user_id, $company_id, $day, $penalty_type, $deduction_days, $reason, $admin_id);
+            if ($stmt->execute()) {
+                $added++;
+                $pid = (int) $conn->insert_id;
+                if ($notCounted) {
+                    $marked += penalty_mark_day_not_counted($conn, $user_id, $day, $pid, $penalty_type, $reason);
+                }
+            }
+            $stmt->close();
         }
-        $stmt->close();
+        write_audit_log($conn, 'penalty.add', "user=$user_id days=$deduction_days type=$penalty_type from=$penalty_date to=$penalty_to not_counted=" . ($notCounted ? 1 : 0));
+        $message = "<div class='alert alert-success fw-semibold'>Penalty recorded for {$added} day(s)."
+            . ($notCounted ? " Attendance not counted on {$marked} day(s)" . ($marked < $added ? ' (no punch found on the other days)' : '') . '.' : '') . '</div>';
     }
 }
 
@@ -58,6 +73,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_penalty'])) {
         die('CSRF failed.');
     }
     $delete_id = (int) ($_POST['delete_id'] ?? 0);
+    if ($delete_id > 0) {
+        penalty_unmark_day($conn, $delete_id); // the day counts again
+    }
     if ($delete_id > 0 && salary_table_exists($conn, 'staff_penalties')) {
         $stmt = $conn->prepare('DELETE FROM staff_penalties WHERE id = ? AND company_id = ?');
         $stmt->bind_param('ii', $delete_id, $company_id);
@@ -89,6 +107,11 @@ if (salary_table_exists($conn, 'staff_penalties')) {
     $stmt->bind_param('i', $company_id);
     $stmt->execute();
     $penalties = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    foreach ($penalties as &$pp) {
+        $pid = (int) $pp['id'];
+        $pp['_not_counted'] = (bool) $conn->query("SELECT id FROM attendance_logs WHERE user_id = " . (int) $pp['user_id'] . " AND leave_reason LIKE '%#p{$pid}]%' LIMIT 1")->fetch_row();
+    }
+    unset($pp);
     $stmt->close();
 }
 
@@ -121,7 +144,7 @@ $csrf = generate_csrf_token();
                 <form method="POST">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf); ?>">
                     <div class="row g-3">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label fw-bold">Staff</label>
                             <select name="user_id" class="form-select" required>
                                 <option value="">Select…</option>
@@ -130,23 +153,33 @@ $csrf = generate_csrf_token();
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-bold">Date</label>
-                            <input type="date" name="penalty_date" class="form-control" value="<?php echo date('Y-m-d'); ?>" required>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label fw-bold" for="penalty_date">Date</label>
+                            <input type="date" id="penalty_date" name="penalty_date" class="form-control" value="<?php echo date('Y-m-d'); ?>" required>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label fw-bold" for="penalty_to">To date <span class="fw-normal text-muted small">(optional)</span></label>
+                            <input type="date" id="penalty_to" name="penalty_to" class="form-control" max="<?php echo date('Y-m-d', strtotime('+31 days')); ?>">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-bold">Type</label>
-                            <select name="penalty_type" class="form-select">
+                            <select name="penalty_type" id="penalty_type" class="form-select">
                                 <option value="charger_switch">Charger switch not OFF (½ day)</option>
                                 <option value="social_media">Games / social media (½ day)</option>
                                 <option value="half_day">Half day (½ day)</option>
                                 <option value="double_absence">Double absence (2 days)</option>
+                                <option value="outside_punch">Punched from home / outside office (½ day)</option>
                                 <option value="custom">Custom amount</option>
                             </select>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label fw-bold">Custom days</label>
                             <input type="number" step="0.5" name="deduction_days" class="form-control" value="0.5">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check"><input class="form-check-input" type="checkbox" name="not_counted" value="1" id="not_counted">
+                                <label class="form-check-label fw-semibold" for="not_counted">🚫 Don't count this day's attendance (no hours / no pay for that day) — e.g. punched in / out from home</label></div>
+                            <div class="form-text">The punch times stay visible to the staff member with the reason. Deleting the penalty counts the day again.</div>
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-bold">Reason</label>
@@ -168,7 +201,7 @@ $csrf = generate_csrf_token();
                             <tr>
                                 <td><?php echo htmlspecialchars($p['penalty_date']); ?></td>
                                 <td><?php echo htmlspecialchars($p['name']); ?></td>
-                                <td><?php echo htmlspecialchars($p['penalty_type']); ?></td>
+                                <td><?php echo htmlspecialchars(function_exists('penalty_type_label') ? penalty_type_label((string) $p['penalty_type']) : $p['penalty_type']); ?><?php echo !empty($p['_not_counted']) ? '<div class="small text-danger fw-semibold">🚫 day not counted</div>' : ''; ?></td>
                                 <td><?php echo htmlspecialchars((string) $p['deduction_days']); ?></td>
                                 <td><?php echo htmlspecialchars($p['reason']); ?></td>
                                 <td>
@@ -190,6 +223,10 @@ $csrf = generate_csrf_token();
     </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () { var t = document.getElementById('penalty_type'), c = document.getElementById('not_counted'); if (!t || !c) return;
+  t.addEventListener('change', function () { if (t.value === 'outside_punch') c.checked = true; }); })();
+</script>
 <?php require_once __DIR__ . '/../includes/saas_sidebar_toggle.php'; ?>
 </body>
 </html>

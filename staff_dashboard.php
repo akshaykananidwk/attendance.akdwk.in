@@ -351,7 +351,8 @@ $csrf_token = generate_csrf_token();
                                             <td><?php echo $row['lunch_out'] ? '<span class="ui-pill gray">' . $tf($row['lunch_out']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                             <td><?php echo $row['lunch_in'] ? '<span class="ui-pill gray">' . $tf($row['lunch_in']) . '</span>' : '<span class="text-muted">—</span>'; ?></td>
                                             <td><?php echo $row['punch_out'] ? '<span class="ui-pill red">' . $tf($row['punch_out']) . '</span>' : '<span class="ui-pill amber">No OUT</span>'; ?></td>
-                                            <td><?php echo $mins > 0 ? '<span class="ui-pill blue">' . intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm</span>' : '<span class="text-muted">—</span>'; ?><?php echo str_contains((string) $row['leave_reason'], '[Auto present]') ? '<div class="small text-muted">auto</div>' : ''; ?></td>
+                                            <?php $nc = function_exists('attendance_not_counted_label') ? attendance_not_counted_label($row['leave_reason'] ?? null) : null; ?>
+                                            <td><?php echo $mins > 0 ? '<span class="ui-pill ' . ($nc ? 'gray text-decoration-line-through' : 'blue') . '">' . intdiv($mins, 60) . 'h ' . ($mins % 60) . 'm</span>' : '<span class="text-muted">—</span>'; ?><?php if ($nc): ?><div class="ui-pill red mt-1">🚫 <?php echo te('Not counted'); ?> — <?php echo ui_e(t($nc)); ?></div><?php endif; ?><?php echo str_contains((string) $row['leave_reason'], '[Auto present]') ? '<div class="small text-muted">auto</div>' : ''; ?></td>
                                         <?php endif; ?>
                                     </tr>
                                 <?php endforeach; else: ?>

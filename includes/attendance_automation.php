@@ -126,12 +126,12 @@ function attendance_apply_auto_absence_penalty(
         if (db_column_exists($conn, 'attendance_logs', 'policy_violation')) {
             $stmt = $conn->prepare(
                 "UPDATE attendance_logs SET leave_reason = ?, policy_violation = 1
-                 WHERE id = ? AND (punch_in IS NULL OR punch_in = '')"
+                 WHERE id = ? AND punch_in IS NULL"
             );
             $stmt->bind_param('si', $reasonFull, $logId);
         } else {
             $stmt = $conn->prepare(
-                "UPDATE attendance_logs SET leave_reason = ? WHERE id = ? AND (punch_in IS NULL OR punch_in = '')"
+                "UPDATE attendance_logs SET leave_reason = ? WHERE id = ? AND punch_in IS NULL"
             );
             $stmt->bind_param('si', $reasonFull, $logId);
         }

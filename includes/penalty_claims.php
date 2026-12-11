@@ -23,6 +23,7 @@ function penalty_type_label(string $type): string
     return [
         'auto_absence_noon' => 'Full-day absence', 'late_punch' => 'Late punch', 'charger_switch' => 'Charger switch not OFF',
         'social_media' => 'Games / social media', 'half_day' => 'Half day', 'double_absence' => 'Double absence', 'custom' => 'Other penalty',
+        'outside_punch' => 'Punched from home / outside office',
     ][$type] ?? ucfirst(str_replace('_', ' ', $type));
 }
 
@@ -221,7 +222,7 @@ function claim_decide(mysqli $conn, int $claimId, int $companyId, bool $approve,
         }
         // a day without punch-in becomes an excused leave (shown as leave, never re-penalised)
         $label = $c['claim_type'] === 'medical' ? '[Medical leave - claim approved]' : '[Excused - claim approved]';
-        $st = $conn->prepare("UPDATE attendance_logs SET is_leave = 1, leave_reason = ? WHERE user_id = ? AND log_date = ? AND (punch_in IS NULL OR punch_in = '')");
+        $st = $conn->prepare("UPDATE attendance_logs SET is_leave = 1, leave_reason = ? WHERE user_id = ? AND log_date = ? AND punch_in IS NULL");
         $st->bind_param('sis', $label, $uid, $date);
         $st->execute();
         $st->close();
@@ -239,4 +240,58 @@ function claim_decide(mysqli $conn, int $claimId, int $companyId, bool $approve,
     }
 
     return '';
+}
+
+/**
+ * Admin penalty with "don't count this day": the day's punches stay, but payroll ignores the day
+ * (the same "[Invalid: …]" marker the salary engine already skips). The penalty id is kept in the
+ * marker so deleting the penalty makes the day count again.
+ */
+function penalty_mark_day_not_counted(mysqli $conn, int $userId, string $date, int $penaltyId, string $type, string $reason): int
+{
+    $label = penalty_type_label($type);
+    $marker = ' [Invalid: ' . $label . ' (admin) #p' . $penaltyId . ']';
+    $st = $conn->prepare("UPDATE attendance_logs SET leave_reason = CONCAT(COALESCE(leave_reason, ''), ?) WHERE user_id = ? AND log_date = ? AND punch_in IS NOT NULL AND COALESCE(leave_reason, '') NOT LIKE '%[Invalid:%'"); // punch_in is a TIME column: comparing it with '' fails in strict mode
+    $st->bind_param('sis', $marker, $userId, $date);
+    $st->execute();
+    $n = $st->affected_rows;
+    $st->close();
+    if ($n > 0) {
+        write_audit_log($conn, 'attendance.not_counted', "user={$userId} date={$date} penalty={$penaltyId} reason=" . mb_substr($reason, 0, 80), 'user', (string) $userId);
+        if (function_exists('payroll_reset_cache')) {
+            payroll_reset_cache();
+        }
+    }
+
+    return max(0, $n);
+}
+
+/** Penalty deleted → remove its "not counted" marker so the day is paid again. */
+function penalty_unmark_day(mysqli $conn, int $penaltyId): void
+{
+    $like = '%#p' . $penaltyId . ']%';
+    $st = $conn->prepare('SELECT id, leave_reason FROM attendance_logs WHERE leave_reason LIKE ?');
+    $st->bind_param('s', $like);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    foreach ($rows as $r) {
+        $new = trim((string) preg_replace('/\s*\[Invalid: [^\]]*#p' . $penaltyId . '\]/', '', (string) $r['leave_reason']));
+        $new = $new === '' ? null : $new;
+        $u = $conn->prepare('UPDATE attendance_logs SET leave_reason = ? WHERE id = ?');
+        $rid = (int) $r['id'];
+        $u->bind_param('si', $new, $rid);
+        $u->execute();
+        $u->close();
+    }
+}
+
+/** Text shown to staff for a day that does not count: "Punched from home / outside office (admin)". */
+function attendance_not_counted_label(?string $leaveReason): ?string
+{
+    if (!preg_match('/\[Invalid: ([^\]#]*)/', (string) $leaveReason, $m)) {
+        return null;
+    }
+
+    return trim($m[1]);
 }
